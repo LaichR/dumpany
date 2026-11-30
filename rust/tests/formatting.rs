@@ -87,6 +87,7 @@ fn test_simple_text_dump() {
                 new_line: "\n".into(),
                 indent_width: 2,
                 line_width: 10,
+                auto_wrap: true,
             },
         )?;
         d.text("hello world")?;
@@ -111,6 +112,7 @@ fn test_context_text_dump() {
                 new_line: "\n".into(),
                 indent_width: 4,
                 line_width: 40,
+                auto_wrap: true,
             },
         )?;
         Text("# This is a little markup\n").dump(&mut d)?;

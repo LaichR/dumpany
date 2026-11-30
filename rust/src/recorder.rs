@@ -63,12 +63,12 @@ impl Recorder {
         self.context_depth > 0
     }
 
-    pub fn begin_no_break_region(&mut self) {
-        crate::operations::put_no_break_region(&mut self.encoded_content);
+    pub fn begin_region(&mut self, auto_wrap: bool) {
+        crate::operations::put_region(&mut self.encoded_content, auto_wrap);
     }
 
-    pub fn end_no_break_region(&mut self) {
-        crate::operations::put_end_no_break_region(&mut self.encoded_content);
+    pub fn end_region(&mut self) {
+        crate::operations::put_end_region(&mut self.encoded_content);
     }
 
     /// Record indivisible `text`; oversized text returns InvalidInput.

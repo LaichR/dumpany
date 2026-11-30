@@ -12,6 +12,7 @@
   - Nested, aligned contexts with prefixes, prologues, and epilogues.
   - Optional inline context closing; indentation changes always end the line.
   - Nested no-break regions that continue at the current position, suppressing automatic wrapping while preserving explicit line breaks.
+  - Configurable initial automatic wrapping and nested `AutoWrapRegion` overrides that restore the enclosing mode on exit.
   - Composition through iterators, joins, tuples, and the `Dump` trait.
   - Configurable joins with `Inherit`, `Always`, and `AsNeeded` break policies.
   - Explicit output finalization.

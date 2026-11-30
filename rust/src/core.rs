@@ -47,7 +47,8 @@ pub enum Indentation {
 /// Select whether a join inserts explicit breaks between complete items.
 ///
 /// Explicit policies suppress ordinary wrapping within items and delimiters,
-/// but preserve their explicit newlines. Delimiters stay on the preceding line,
+/// but preserve their explicit newlines. An [`AutoWrapRegion`] can explicitly
+/// enable wrapping inside an item. Delimiters stay on the preceding line,
 /// even if attaching them exceeds the configured width.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BreakPolicy {
@@ -57,7 +58,7 @@ pub enum BreakPolicy {
     /// End the line after each delimiter, unless it already ends on an empty line.
     Always,
     /// Break after a delimiter when the next item's first line will not fit.
-    /// Items and delimiters are emitted intact between their own explicit breaks.
+    /// Items and delimiters stay intact unless an explicit wrapping region enables wrapping.
     AsNeeded,
 }
 
@@ -80,6 +81,8 @@ pub trait Dump {
 /// Defaults to LF line endings, four spaces per indentation level, and a line
 /// width of 120 Unicode characters.
 pub struct DumperConfig {
+    /// Whether ordinary text wraps automatically by default. Defaults to true.
+    pub auto_wrap: bool,
     /// Nonempty sequence used to separate lines.
     pub new_line: String,
     /// Number of spaces per indentation level.
@@ -91,6 +94,7 @@ pub struct DumperConfig {
 impl Default for DumperConfig {
     fn default() -> Self {
         Self {
+            auto_wrap: true,
             new_line: String::from("\n"),
             indent_width: 4,
             line_width: DEFAULT_WIDTH,
@@ -148,8 +152,8 @@ pub struct Dumper<T: Write> {
     join_recording: RecordingState,
     // Includes late sections replayed inside an item.
     join_replay_depth: usize,
-    // Suppress automatic line wrapping while an eventually nested no_break section is emitted.
-    no_break_depth: usize,
+    // Recursive region handlers save and restore this mode locally.
+    auto_wrap: bool,
 }
 
 struct SelectedTarget {
@@ -163,7 +167,7 @@ struct SelectedTarget {
 enum ContentScope {
     Recording,
     Context,
-    NoBreakRegion,
+    Region,
 }
 
 /// Recover the writer and error after [`Dumper::into_inner`] fails.
@@ -262,6 +266,19 @@ impl<T: Dump> Dump for NoBreakRegion<T> {
     }
 }
 
+/// Dump composed content with automatic wrapping enabled.
+///
+/// Explicitly overrides enclosing regions, restoring their mode afterward.
+/// Contexts and joins must stay inside the region; target switching and
+/// finalization are not allowed inside. Errors permanently fail the dumper.
+pub struct AutoWrapRegion<T>(pub T);
+
+impl<T: Dump> Dump for AutoWrapRegion<T> {
+    fn dump<W: Write>(&self, dumper: &mut Dumper<W>) -> Result<()> {
+        dumper.auto_wrap_region(|out| self.0.dump(out))
+    }
+}
+
 pub(crate) fn no_break_length(text: &str) -> Result<u16> {
     u16::try_from(text.chars().count()).map_err(|_| {
         Error::new(
@@ -314,6 +331,7 @@ impl<T: Write> Dumper<T> {
         Ok(Self {
             state: DumperState::Active,
             writer,
+            auto_wrap: config.auto_wrap,
             config,
             recorder: None,
             names: Vec::new(),
@@ -326,7 +344,6 @@ impl<T: Write> Dumper<T> {
             region_recording: RecordingState::default(),
             join_recording: RecordingState::default(),
             join_replay_depth: 0,
-            no_break_depth: 0,
         })
     }
 
@@ -409,7 +426,7 @@ impl<T: Write> Dumper<T> {
     ///
     /// # Returns
     ///
-    /// Returns `Ok(())`, or an error if a target or no-break region is active,
+    /// Returns `Ok(())`, or an error if a target or wrapping region is active,
     /// the dumper has failed, or output fails. Output failures are terminal.
     pub fn dump_all_with_new_line(&mut self, new_line: bool) -> Result<()> {
         if self.state == DumperState::Finalized {
@@ -422,10 +439,10 @@ impl<T: Write> Dumper<T> {
                 "cannot finalize inside a join",
             ));
         }
-        if self.in_no_break_region() {
+        if self.in_region() {
             return Err(Error::new(
                 ErrorKind::InvalidInput,
-                "cannot finalize inside a no-break region",
+                "cannot finalize inside a wrapping region",
             ));
         }
         if self.selected_target.is_some() {
@@ -474,10 +491,10 @@ impl<T: Write> Dumper<T> {
                 "cannot switch targets inside a join",
             ));
         }
-        if self.in_no_break_region() {
+        if self.in_region() {
             return Err(Error::new(
                 ErrorKind::InvalidInput,
-                "cannot switch targets inside a no-break region",
+                "cannot switch targets inside a wrapping region",
             ));
         }
         if self.selected_target.is_some() {
@@ -532,10 +549,10 @@ impl<T: Write> Dumper<T> {
                 "cannot switch targets inside a join",
             ));
         }
-        if self.in_no_break_region() {
+        if self.in_region() {
             return Err(Error::new(
                 ErrorKind::InvalidInput,
-                "cannot switch targets inside a no-break region",
+                "cannot switch targets inside a wrapping region",
             ));
         }
         let Some(selected) = self.selected_target.take() else {
@@ -632,6 +649,8 @@ impl<T: Write> Dumper<T> {
     /// The region starts at the current position, even if the line is already
     /// full. Automatic wrapping is suppressed; oversized lines overflow intact.
     /// Regions nest, and explicit newlines and context closing breaks are honored.
+    /// An [`AutoWrapRegion`] inside can explicitly enable wrapping; leaving it
+    /// restores the no-break behavior.
     /// Contexts opened inside must close inside. Target selection and finalization
     /// are not allowed inside a region. An error permanently fails the dumper;
     /// pending output is discarded. Bytes already written cannot be undone.
@@ -673,11 +692,15 @@ impl<T: Write> Dumper<T> {
     /// Returns `Ok(())`, or an error if the dumper is finalized or has failed.
     /// Regions may nest. Pair each call with [`Self::end_no_break_region`].
     pub fn begin_no_break_region(&mut self) -> Result<()> {
+        self.begin_region(false)
+    }
+
+    fn begin_region(&mut self, auto_wrap: bool) -> Result<()> {
         self.ensure_active()?;
         self.region_recording.begin(self.recorder.is_some());
         self.recorder
             .get_or_insert_with(Recorder::default)
-            .begin_no_break_region();
+            .begin_region(auto_wrap);
         Ok(())
     }
 
@@ -687,12 +710,16 @@ impl<T: Write> Dumper<T> {
     /// region is open or its contexts remain unclosed. Any error permanently fails
     /// the dumper; output already written cannot be undone.
     pub fn end_no_break_region(&mut self) -> Result<()> {
+        self.end_region()
+    }
+
+    fn end_region(&mut self) -> Result<()> {
         self.ensure_active()?;
         let result = (|| {
             let root = self.region_recording.end() || self.recorder.is_none();
             self.recorder
                 .get_or_insert_with(Recorder::default)
-                .end_no_break_region();
+                .end_region();
             if root {
                 self.emit_recording()?;
             }
@@ -712,7 +739,42 @@ impl<T: Write> Dumper<T> {
         self.state = DumperState::Failed;
     }
 
-    fn in_no_break_region(&self) -> bool {
+    /// Dump a region with automatic wrapping enabled, restoring the enclosing mode afterward.
+    ///
+    /// * `body` — Closure producing the region's content, called once.
+    ///
+    /// Returns the closure's value or its original error, or an output error.
+    /// Contexts and joins must balance inside the region. Target switching and
+    /// finalization are forbidden inside. Errors permanently fail the dumper.
+    pub fn auto_wrap_region<R>(&mut self, body: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
+        self.begin_auto_wrap_region()?;
+        match body(self) {
+            Ok(value) => self.end_auto_wrap_region().map(|()| value),
+            Err(error) => {
+                self.abort_auto_wrap_region();
+                Err(error)
+            }
+        }
+    }
+
+    /// Begin an automatically wrapped region; prefer [`Self::auto_wrap_region`].
+    /// Pair with [`Self::end_auto_wrap_region`]. Returns an error if inactive.
+    pub fn begin_auto_wrap_region(&mut self) -> Result<()> {
+        self.begin_region(true)
+    }
+
+    /// Finish the innermost region and restore its enclosing wrapping mode.
+    /// Returns an output or boundary error; errors permanently fail the dumper.
+    pub fn end_auto_wrap_region(&mut self) -> Result<()> {
+        self.end_region()
+    }
+
+    /// Permanently fail the dumper after a region error, discarding pending output.
+    pub fn abort_auto_wrap_region(&mut self) {
+        self.abort_no_break_region();
+    }
+
+    fn in_region(&self) -> bool {
         self.region_recording.is_active()
     }
 
@@ -1030,16 +1092,16 @@ impl<T: Write> Dumper<T> {
             .as_ref()
             .is_none_or(|recorder| !recorder.can_close_context())
         {
-            if self.in_no_break_region() {
+            if self.in_region() {
                 self.abort_no_break_region();
                 return Err(Error::new(
                     ErrorKind::InvalidInput,
-                    "cannot close a context outside the no-break region",
+                    "cannot close a context outside the wrapping region",
                 ));
             }
             return Err(Error::new(ErrorKind::InvalidInput, "no context is open"));
         }
-        if self.selected_target.is_none() && !self.in_no_break_region() && !self.join_recording.is_active()
+        if self.selected_target.is_none() && !self.in_region() && !self.join_recording.is_active()
             // the root context is beeing closed
             && self
                 .recorder
@@ -1107,9 +1169,7 @@ impl<T: Write> Dumper<T> {
             // we assume that the prefix is allways
 
             self.current_line.push_str(prefix);
-            if self.no_break_depth == 0  // we must not break so there is no check of line length!
-                && self.current_line.chars().count() > self.config.line_width
-            {
+            if self.auto_wrap && self.current_line.chars().count() > self.config.line_width {
                 // we assume that the prefix is short and fits onto the
                 // line within the line width!
                 return Err(Error::new(
@@ -1173,17 +1233,17 @@ impl<T: Write> Dumper<T> {
                         "unexpected join boundary",
                     ));
                 }
-                Operation::NoBreakRegion => {
-                    self.dump_no_break_region(prologues, epilogues, bytes)?;
+                Operation::Region(auto_wrap) => {
+                    self.dump_region(prologues, epilogues, bytes, auto_wrap)?;
                 }
-                Operation::EndNoBreakRegion if scope == ContentScope::NoBreakRegion => {
+                Operation::EndRegion if scope == ContentScope::Region => {
                     return Ok(false);
                 }
-                Operation::EndNoBreakRegion => {
+                Operation::EndRegion => {
                     self.state = DumperState::Failed;
                     return Err(Error::new(
                         ErrorKind::InvalidInput,
-                        "unexpected no-break region end",
+                        "unexpected wrapping region end",
                     ));
                 }
                 Operation::Text(text) => self.dump_text(text.0)?,
@@ -1207,7 +1267,7 @@ impl<T: Write> Dumper<T> {
                 }
                 Operation::CloseContext(_) => {
                     return Err(Error::new(
-                        if scope == ContentScope::NoBreakRegion {
+                        if scope == ContentScope::Region {
                             ErrorKind::InvalidInput
                         } else {
                             ErrorKind::InvalidData
@@ -1219,16 +1279,16 @@ impl<T: Write> Dumper<T> {
         }
         match scope {
             ContentScope::Context => Err(Error::new(ErrorKind::UnexpectedEof, "unclosed context")),
-            ContentScope::NoBreakRegion => Err(Error::new(
+            ContentScope::Region => Err(Error::new(
                 ErrorKind::UnexpectedEof,
-                "unclosed no-break region",
+                "unclosed wrapping region",
             )),
             ContentScope::Recording => Ok(false),
         }
     }
 
-    // Explicit join policies suppress normal wrapping while emitting each part;
-    // only dump_join inserts their boundary breaks, even inside a no-break region.
+    // Explicit join policies default each part to unwrapped output; explicit
+    // wrapping regions can override that default. Boundary breaks belong here.
     fn dump_join(
         &mut self,
         prologues: &HashMap<String, Recorder>,
@@ -1278,9 +1338,10 @@ impl<T: Write> Dumper<T> {
                     // Only recorded operations are replayed; callbacks are never invoked here.
                     text = self.render_join_part(prologues, epilogues, part)?;
                 }
-                self.no_break_depth += 1;
+                let previous = self.auto_wrap;
+                self.auto_wrap = false;
                 let result = self.dump_text(&text);
-                self.no_break_depth -= 1;
+                self.auto_wrap = previous;
                 result?;
             }
             if end {
@@ -1307,12 +1368,12 @@ impl<T: Write> Dumper<T> {
         let mut temp = Dumper::new(
             Vec::new(),
             DumperConfig {
+                auto_wrap: false,
                 new_line: self.config.new_line.clone(),
                 indent_width: self.config.indent_width,
                 line_width: self.config.line_width.saturating_sub(margin).max(1),
             },
         )?;
-        temp.no_break_depth = 1;
         temp.join_replay_depth = 1;
         temp.current_line = "x".repeat(offset);
         temp.dump_content(
@@ -1327,18 +1388,20 @@ impl<T: Write> Dumper<T> {
     }
 
     // Consume the inline region at the current position until its matching end.
-    // Explicit breaks still work; no_break_depth disables only automatic wrapping.
-    fn dump_no_break_region(
+    // The call stack retains enclosing modes, including identical nested regions.
+    fn dump_region(
         &mut self,
         prologues: &HashMap<String, Recorder>,
         epilogues: &HashMap<String, Recorder>,
         bytes: &mut &[u8],
+        auto_wrap: bool,
     ) -> Result<()> {
-        self.no_break_depth += 1;
+        let previous = self.auto_wrap;
+        self.auto_wrap = auto_wrap;
         let result = self
-            .dump_content(prologues, epilogues, bytes, ContentScope::NoBreakRegion)
+            .dump_content(prologues, epilogues, bytes, ContentScope::Region)
             .map(|_| ());
-        self.no_break_depth -= 1;
+        self.auto_wrap = previous;
         if result.is_err() {
             self.state = DumperState::Failed;
         }
@@ -1397,7 +1460,7 @@ impl<T: Write> Dumper<T> {
     }
     // Reserve space when possible, allowing overflow on a fresh line.
     fn ensure_line_space(&mut self, required_width: usize) -> Result<()> {
-        if self.no_break_depth == 0
+        if self.auto_wrap
             && !self.current_line.trim().is_empty()
             && self
                 .current_line
@@ -1458,7 +1521,7 @@ impl<T: Write> Dumper<T> {
     }
 
     fn process_line(&mut self, line: &str, add_new_line: bool) -> Result<()> {
-        if self.no_break_depth > 0 {
+        if !self.auto_wrap {
             self.process_line_unwrapped(line);
         } else {
             self.process_line_wrapped(line)?;
