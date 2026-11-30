@@ -6,6 +6,7 @@ mod no_break;
 mod no_break_region;
 mod prologue_epilogue;
 
+pub(crate) use auto_wrap_region::AutoWrapRegion;
 pub(crate) use break_policy::BreakPolicy;
 pub(crate) use context::PyContext;
 pub(crate) use join::Join;
@@ -28,3 +29,4 @@ fn indentation(
         (None, None) => Ok(None),
     }
 }
+mod auto_wrap_region;

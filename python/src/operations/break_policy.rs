@@ -10,8 +10,8 @@ pub enum BreakPolicy {
     Inherit,
     /// Break after every delimiter unless already at the start of a line.
     Always,
-    /// Break after a delimiter if the next item's first explicit line does not fit.
-    /// Complete items and delimiters keep their own explicit breaks but do not wrap automatically.
+    /// Break after a delimiter if the next item's first line does not fit.
+    /// Items do not wrap automatically unless an AutoWrapRegion explicitly enables it.
     AsNeeded,
 }
 

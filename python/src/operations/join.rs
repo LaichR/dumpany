@@ -32,6 +32,7 @@ impl Join {
     ///     delimiters intact except for their own explicit newlines. Delimiters
     ///     stay with preceding items, even if this exceeds the width. The first
     ///     item starts at the current position.
+    ///     AutoWrapRegion can explicitly enable wrapping inside an item.
     ///
     /// Contexts and regions must balance inside each item or delimiter. Switching
     /// section targets or changing indentation inside a join is not
