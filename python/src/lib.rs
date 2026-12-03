@@ -13,6 +13,8 @@ mod dumpany {
     #[pymodule_export]
     use crate::dumper::PyDumper;
     #[pymodule_export]
+    use crate::operations::AutoWrapRegion;
+    #[pymodule_export]
     use crate::operations::BreakPolicy;
 
     #[pymodule_export]

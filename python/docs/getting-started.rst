@@ -83,3 +83,27 @@ Iterators and callbacks run once when the join is dumped. Contexts and regions
 must balance within each item or delimiter; target switching and indentation
 changes are not allowed there. Errors fail the dumper without undoing output
 already written.
+
+Choosing automatic wrapping
+---------------------------
+
+Use ``auto_wrap=False`` when generating code that must not break at arbitrary
+positions. Explicit newlines and join break policies still work. Use regions
+to override wrapping locally:
+
+.. code-block:: python
+
+   from dumpany import AutoWrapRegion, NoBreakRegion
+
+   dumper = Dumper(stream, auto_wrap=False)
+   dumper.dump(AutoWrapRegion([
+       "Documentation text that may wrap at the configured width.",
+       NoBreakRegion("an expression that must stay intact"),
+   ]))
+
+``AutoWrapRegion`` enables automatic wrapping and ``NoBreakRegion`` disables it.
+Regions may alternate or nest with the same kind. Leaving a region restores
+the enclosing mode; the initial mode defaults to automatic wrapping enabled.
+Contexts and joins must open and close within the same region. An explicit
+``AutoWrapRegion`` can also enable wrapping inside an ``Always`` or ``AsNeeded``
+join item.

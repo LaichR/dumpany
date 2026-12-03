@@ -65,9 +65,9 @@ pub(crate) enum Operation<'data> {
     Join(crate::core::BreakPolicy),
     JoinPart,
     JoinEnd,
-    /// Render encoded operations without automatic line breaks.
-    NoBreakRegion,
-    EndNoBreakRegion,
+    /// Begin a region with the requested automatic wrapping mode.
+    Region(bool),
+    EndRegion,
     /// Append indivisible text.
     NoBreak {
         text: &'data str,
@@ -95,7 +95,8 @@ const NO_BREAK_REGION: u8 = 6;
 const JOIN: u8 = 7;
 const JOIN_PART: u8 = 8;
 const JOIN_END: u8 = 9;
-const END_NO_BREAK_REGION: u8 = 10;
+const END_REGION: u8 = 10;
+const AUTO_WRAP_REGION: u8 = 11;
 
 pub(crate) fn put_join(out: &mut BytesMut, policy: crate::core::BreakPolicy) {
     out.put_u8(JOIN);
@@ -113,12 +114,16 @@ pub(crate) fn put_join_end(out: &mut BytesMut) {
     out.put_u8(JOIN_END);
 }
 
-pub(crate) fn put_no_break_region(out: &mut BytesMut) {
-    out.put_u8(NO_BREAK_REGION);
+pub(crate) fn put_region(out: &mut BytesMut, auto_wrap: bool) {
+    out.put_u8(if auto_wrap {
+        AUTO_WRAP_REGION
+    } else {
+        NO_BREAK_REGION
+    });
 }
 
-pub(crate) fn put_end_no_break_region(out: &mut BytesMut) {
-    out.put_u8(END_NO_BREAK_REGION);
+pub(crate) fn put_end_region(out: &mut BytesMut) {
+    out.put_u8(END_REGION);
 }
 
 fn invalid(message: &str) -> Error {
@@ -279,8 +284,9 @@ impl<'a> FromBytes<'a> for Operation<'a> {
             }),
             JOIN_PART => Self::JoinPart,
             JOIN_END => Self::JoinEnd,
-            NO_BREAK_REGION => Self::NoBreakRegion,
-            END_NO_BREAK_REGION => Self::EndNoBreakRegion,
+            NO_BREAK_REGION => Self::Region(false),
+            AUTO_WRAP_REGION => Self::Region(true),
+            END_REGION => Self::EndRegion,
             TEXT => Self::Text(Text(text(&mut remaining)?)),
             NO_BREAK => {
                 let length = u16::from_le_bytes(take(&mut remaining, 2)?.try_into().unwrap());

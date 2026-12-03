@@ -44,18 +44,28 @@ fn inline_parts_skip_nested_join_boundaries() -> Result<()> {
 }
 
 #[test]
-fn no_break_region_markers_round_trip() -> Result<()> {
+fn wrapping_region_markers_round_trip() -> Result<()> {
     let mut buffer = BytesMut::new();
-    put_no_break_region(&mut buffer);
-    put_end_no_break_region(&mut buffer);
+    put_region(&mut buffer, false);
+    put_region(&mut buffer, true);
+    put_end_region(&mut buffer);
+    put_end_region(&mut buffer);
     let mut input = buffer.as_ref();
     assert!(matches!(
         Operation::from_bytes(&mut input)?,
-        Operation::NoBreakRegion
+        Operation::Region(false)
     ));
     assert!(matches!(
         Operation::from_bytes(&mut input)?,
-        Operation::EndNoBreakRegion
+        Operation::Region(true)
+    ));
+    assert!(matches!(
+        Operation::from_bytes(&mut input)?,
+        Operation::EndRegion
+    ));
+    assert!(matches!(
+        Operation::from_bytes(&mut input)?,
+        Operation::EndRegion
     ));
     assert!(input.is_empty());
     Ok(())

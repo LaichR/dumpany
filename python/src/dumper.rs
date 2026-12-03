@@ -27,14 +27,22 @@ impl PyDumper {
     ///     Defaults to 120. Normal indentation uses four spaces per level.
     /// :param new_line: Line-ending sequence, such as ``"\n"`` or ``"\r\n"``.
     ///     Defaults to ``"\n"``. Must not be empty.
+    /// :param auto_wrap: Whether ordinary text wraps automatically. Defaults to
+    ///     True. AutoWrapRegion and NoBreakRegion override this within their content.
     #[new]
-    #[pyo3(signature = (stream, *, line_width=120, new_line="\n"))]
-    fn new(stream: Py<PyAny>, line_width: usize, new_line: &str) -> PyResult<Self> {
+    #[pyo3(signature = (stream, *, line_width=120, new_line="\n", auto_wrap=true))]
+    fn new(
+        stream: Py<PyAny>,
+        line_width: usize,
+        new_line: &str,
+        auto_wrap: bool,
+    ) -> PyResult<Self> {
         Ok(Self {
             inner: Dumper::new(
                 PythonWriter::new(stream),
                 DumperConfig {
                     line_width,
+                    auto_wrap,
                     new_line: new_line.to_owned(),
                     ..DumperConfig::default()
                 },
@@ -45,7 +53,7 @@ impl PyDumper {
 
     /// Dump any Python object as text or as a sequence of dump operations.
     ///
-    /// NewLine, NoBreak, NoBreakRegion, Join, Context, Prologue, and Epilogue control the output as
+    /// NewLine, NoBreak, AutoWrapRegion, NoBreakRegion, Join, Context, Prologue, and Epilogue control the output as
     /// described in their class documentation. Ellipsis emits a newline.
     ///
     /// Strings and bytes-like objects are converted to text without iterating

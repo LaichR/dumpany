@@ -1,5 +1,7 @@
 use super::PyDumper;
-use crate::operations::{Epilogue, Join, NewLine, NoBreak, NoBreakRegion, Prologue, PyContext};
+use crate::operations::{
+    AutoWrapRegion, Epilogue, Join, NewLine, NoBreak, NoBreakRegion, Prologue, PyContext,
+};
 use dumpany_rs::core::{Indentation, Target};
 use pyo3::exceptions::{PyRecursionError, PyValueError};
 use pyo3::prelude::*;
@@ -37,18 +39,18 @@ pub(super) fn dispatch(
             .ok_or_else(|| PyValueError::new_err("NoBreakRegion has been cleared"))?
             .clone_ref(value.py());
         return with_active(value, active, |active| {
-            dumper.try_borrow_mut()?.inner.begin_no_break_region()?;
-            match dispatch(dumper, content.bind(value.py()), active) {
-                Ok(()) => dumper
-                    .try_borrow_mut()?
-                    .inner
-                    .end_no_break_region()
-                    .map_err(PyErr::from),
-                Err(error) => {
-                    dumper.try_borrow_mut()?.inner.abort_no_break_region();
-                    Err(error)
-                }
-            }
+            dump_region(dumper, content.bind(value.py()), false, active)
+        });
+    }
+    if let Ok(operation) = value.cast::<AutoWrapRegion>() {
+        let content = operation
+            .borrow()
+            .content
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("AutoWrapRegion has been cleared"))?
+            .clone_ref(value.py());
+        return with_active(value, active, |active| {
+            dump_region(dumper, content.bind(value.py()), true, active)
         });
     }
     if let Ok(operation) = value.cast::<PyContext>() {
@@ -93,6 +95,40 @@ fn is_atomic(value: &Bound<'_, PyAny>) -> bool {
         || value.is_instance_of::<PyBytes>()
         || value.is_instance_of::<PyByteArray>()
         || value.is_instance_of::<PyMemoryView>()
+}
+
+fn dump_region(
+    dumper: &Bound<'_, PyDumper>,
+    content: &Bound<'_, PyAny>,
+    auto_wrap: bool,
+    active: &mut HashSet<usize>,
+) -> PyResult<()> {
+    if auto_wrap {
+        dumper.try_borrow_mut()?.inner.begin_auto_wrap_region()?;
+    } else {
+        dumper.try_borrow_mut()?.inner.begin_no_break_region()?;
+    }
+    match dispatch(dumper, content, active) {
+        Ok(()) => {
+            if auto_wrap {
+                dumper
+                    .try_borrow_mut()?
+                    .inner
+                    .end_auto_wrap_region()
+                    .map_err(PyErr::from)
+            } else {
+                dumper
+                    .try_borrow_mut()?
+                    .inner
+                    .end_no_break_region()
+                    .map_err(PyErr::from)
+            }
+        }
+        Err(error) => {
+            dumper.try_borrow_mut()?.inner.abort_no_break_region();
+            Err(error)
+        }
+    }
 }
 
 fn dump_newline(dumper: &Bound<'_, PyDumper>, indentation: Option<Indentation>) -> PyResult<()> {

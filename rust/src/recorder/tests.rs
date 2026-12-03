@@ -22,23 +22,23 @@ fn recording_state_emits_only_an_owned_outermost_recorder() {
 fn regions_are_inline_with_surrounding_content() -> Result<()> {
     let mut recorder = Recorder::default();
     recorder.text("before ")?;
-    recorder.begin_no_break_region();
+    recorder.begin_region(false);
     recorder.text("a ")?;
     recorder.text("+ b")?;
-    recorder.end_no_break_region();
+    recorder.end_region();
     recorder.text(" after")?;
 
     let mut input = recorder.encoded_content();
     assert_eq!(Text::<&str>::from_bytes(&mut input)?, Text("before "));
     assert!(matches!(
         Operation::from_bytes(&mut input)?,
-        Operation::NoBreakRegion
+        Operation::Region(false)
     ));
     assert_eq!(Text::<&str>::from_bytes(&mut input)?, Text("a "));
     assert_eq!(Text::<&str>::from_bytes(&mut input)?, Text("+ b"));
     assert!(matches!(
         Operation::from_bytes(&mut input)?,
-        Operation::EndNoBreakRegion
+        Operation::EndRegion
     ));
     assert_eq!(Text::<&str>::from_bytes(&mut input)?, Text(" after"));
     assert!(input.is_empty());

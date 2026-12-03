@@ -5,6 +5,7 @@ import builtins
 import enum
 import typing
 __all__ = [
+    "AutoWrapRegion",
     "BreakPolicy",
     "Context",
     "Dumper",
@@ -17,6 +18,24 @@ __all__ = [
 ]
 
 __version__: builtins.str
+@typing.final
+class AutoWrapRegion:
+    r"""
+    Dump composed content with automatic line wrapping enabled.
+
+    Overrides the enclosing wrapping mode and restores it afterward. Regions
+    may nest, including NoBreakRegion. Contexts and joins must stay inside the
+    region; target switching and finalization inside it are forbidden. Errors
+    permanently fail the dumper without undoing output already written.
+    """
+    def __new__(cls, content: typing.Any) -> AutoWrapRegion:
+        r"""
+        Create an automatically wrapped region.
+
+        :param content: Any value accepted by Dumper.dump(), including iterators.
+            Consumed only when dumped; iterators and callbacks run once.
+        """
+
 @typing.final
 class Context:
     r"""
@@ -67,7 +86,7 @@ class Dumper:
     Output may be buffered. Call dump_all() explicitly to finish writing and
     flush the stream; the dumper never closes the stream.
     """
-    def __new__(cls, stream: typing.Any, *, line_width: builtins.int = 120, new_line: builtins.str = '\n') -> Dumper:
+    def __new__(cls, stream: typing.Any, *, line_width: builtins.int = 120, new_line: builtins.str = '\n', auto_wrap: builtins.bool = True) -> Dumper:
         r"""
         Create a dumper for a stream supporting write(str) and flush().
         
@@ -77,12 +96,14 @@ class Dumper:
             Defaults to 120. Normal indentation uses four spaces per level.
         :param new_line: Line-ending sequence, such as ``"\n"`` or ``"\r\n"``.
             Defaults to ``"\n"``. Must not be empty.
+        :param auto_wrap: Whether ordinary text wraps automatically. Defaults to
+            True. AutoWrapRegion and NoBreakRegion override this within their content.
         """
     def dump(self, value: typing.Any) -> None:
         r"""
         Dump any Python object as text or as a sequence of dump operations.
         
-        NewLine, NoBreak, NoBreakRegion, Join, Context, Prologue, and Epilogue control the output as
+        NewLine, NoBreak, AutoWrapRegion, NoBreakRegion, Join, Context, Prologue, and Epilogue control the output as
         described in their class documentation. Ellipsis emits a newline.
         
         Strings and bytes-like objects are converted to text without iterating
@@ -168,6 +189,7 @@ class Join:
             delimiters intact except for their own explicit newlines. Delimiters
             stay with preceding items, even if this exceeds the width. The first
             item starts at the current position.
+            AutoWrapRegion can explicitly enable wrapping inside an item.
         
         Contexts and regions must balance inside each item or delimiter. Switching
         section targets or changing indentation inside a join is not
@@ -220,6 +242,8 @@ class NoBreakRegion:
     Starts at the current position without inserting a break before the region.
     Oversized lines overflow intact. Regions nest and honor explicit
     newlines, including context closing breaks. Contexts must close inside the
+    region. AutoWrapRegion can explicitly enable wrapping inside this region;
+    leaving it restores the no-break behavior. Joins must also stay inside the
     region; target switching and finalization inside a region are not allowed.
     An error while producing a region permanently fails the dumper. Pending
     output is discarded; bytes already written cannot be undone.
@@ -270,7 +294,6 @@ class BreakPolicy(enum.Enum):
     """
     AsNeeded = ...
     r"""
-    Break after a delimiter if the next item's first explicit line does not fit.
-    Complete items and delimiters keep their own explicit breaks but do not wrap automatically.
+    Break after a delimiter if the next item's first line does not fit.
+    Items do not wrap automatically unless an AutoWrapRegion explicitly enables it.
     """
-
