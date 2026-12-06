@@ -87,12 +87,40 @@ def test_invalid_policy_is_rejected():
         Join(", ", [], breaks="always")
 
 
-@pytest.mark.parametrize("policy", [BreakPolicy.Inherit, BreakPolicy.Always, BreakPolicy.AsNeeded])
+@pytest.mark.parametrize("policy", [BreakPolicy.Inherit, BreakPolicy.AsNeeded])
 def test_indentation_changes_inside_items_are_terminal(policy):
     stream = io.StringIO()
     dumper = Dumper(stream)
     with pytest.raises(OSError, match="indentation"):
         dumper.dump(Join(", ", ["first", NewLine(increment=0)], breaks=policy))
-    assert stream.getvalue() == ("first,\n" if policy == BreakPolicy.Always else "")
+    assert stream.getvalue() == ""
     with pytest.raises(OSError, match="failed"):
         dumper.dump_all()
+
+
+@pytest.mark.parametrize("balanced", [False, True])
+def test_always_indentation_is_local_to_each_part(balanced):
+    item = ["first", NewLine(increment=1), "indented"]
+    delimiter = [",", NewLine(increment=1), "delimiter"]
+    if balanced:
+        item.extend([NewLine(decrement=1), "end"])
+        delimiter.append(NewLine(decrement=1))
+    assert render([
+        Join(delimiter, [item, "second"], breaks=BreakPolicy.Always),
+        ..., "after",
+    ], width=80) == (
+        "first\n    indented" + ("\nend" if balanced else "")
+        + ",\n    delimiter\nsecond\nafter\n"
+    )
+
+
+@pytest.mark.parametrize("policy", [BreakPolicy.Inherit, BreakPolicy.Always, BreakPolicy.AsNeeded])
+def test_nested_always_join_allows_local_indentation(policy):
+    assert render([
+        Join(", ", [Join(", ", [["nested", NewLine(increment=1), "indented"]],
+                            breaks=BreakPolicy.Always), "outer"], breaks=policy),
+        ..., "after",
+    ], width=80) == (
+        "nested\n    indented," + ("\n" if policy == BreakPolicy.Always else " ")
+        + "outer\nafter\n"
+    )

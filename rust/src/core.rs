@@ -151,6 +151,7 @@ pub struct Dumper<T: Write> {
     // Only routing state: nested joins share the outermost join's recorder.
     join_recording: RecordingState,
     // Includes late sections replayed inside an item.
+    // Number of enclosing joins whose policies forbid indentation changes.
     join_replay_depth: usize,
     // Recursive region handlers save and restore this mode locally.
     auto_wrap: bool,
@@ -815,7 +816,10 @@ impl<T: Write> Dumper<T> {
     /// they overflow. AsNeeded breaks when the next item's first line will not
     /// fit, including its prologue and epilogue content. The first item starts here.
     /// Contexts and regions must balance within each item or delimiter; target
-    /// switching and indentation changes are not allowed inside a join.
+    /// switching is not allowed inside a join. Always permits indentation changes
+    /// local to each item or delimiter; unbalanced changes are discarded at its
+    /// end. Inherit and AsNeeded forbid indentation changes in their own parts;
+    /// nested Always joins still permit local indentation changes.
     /// Violations permanently fail the dumper; output already written cannot be undone.
     ///
     /// Returns `Ok(())`, or an item, delimiter, or output error. Errors are
@@ -1218,9 +1222,10 @@ impl<T: Write> Dumper<T> {
         while !bytes.is_empty() {
             match Operation::from_bytes(bytes)? {
                 Operation::Join(policy) => {
-                    self.join_replay_depth += 1;
+                    let restricted = usize::from(policy != BreakPolicy::Always);
+                    self.join_replay_depth += restricted;
                     let result = self.dump_join(prologues, epilogues, policy, bytes);
-                    self.join_replay_depth -= 1;
+                    self.join_replay_depth -= restricted;
                     if result.is_err() {
                         self.state = DumperState::Failed;
                     }
@@ -1320,7 +1325,7 @@ impl<T: Write> Dumper<T> {
                 {
                     self.flush_line()?;
                 }
-                let mut text = self.render_join_part(prologues, epilogues, part)?;
+                let mut text = self.render_join_part(prologues, epilogues, part, policy)?;
                 let first = text
                     .split(&self.config.new_line)
                     .next()
@@ -1336,7 +1341,7 @@ impl<T: Write> Dumper<T> {
                 {
                     self.flush_line()?;
                     // Only recorded operations are replayed; callbacks are never invoked here.
-                    text = self.render_join_part(prologues, epilogues, part)?;
+                    text = self.render_join_part(prologues, epilogues, part, policy)?;
                 }
                 let previous = self.auto_wrap;
                 self.auto_wrap = false;
@@ -1358,6 +1363,7 @@ impl<T: Write> Dumper<T> {
         prologues: &HashMap<String, Recorder>,
         epilogues: &HashMap<String, Recorder>,
         part: &[u8],
+        policy: BreakPolicy,
     ) -> Result<String> {
         let margin = self
             .left_margin
@@ -1374,7 +1380,7 @@ impl<T: Write> Dumper<T> {
                 line_width: self.config.line_width.saturating_sub(margin).max(1),
             },
         )?;
-        temp.join_replay_depth = 1;
+        temp.join_replay_depth = usize::from(policy != BreakPolicy::Always);
         temp.current_line = "x".repeat(offset);
         temp.dump_content(
             prologues,

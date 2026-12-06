@@ -192,8 +192,11 @@ class Join:
             AutoWrapRegion can explicitly enable wrapping inside an item.
         
         Contexts and regions must balance inside each item or delimiter. Switching
-        section targets or changing indentation inside a join is not
-        allowed. Callbacks run once.
+        section targets is not allowed. Always permits indentation changes local
+        to each item or delimiter; unbalanced changes are discarded at its end.
+        Inherit and AsNeeded forbid indentation changes in their own parts;
+        nested Always joins still permit local indentation changes.
+        Callbacks run once.
         Errors fail the dumper without undoing any output already written.
         """
 
