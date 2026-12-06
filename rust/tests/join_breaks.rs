@@ -214,6 +214,87 @@ fn indentation_changes_and_enclosing_context_closes_are_terminal() -> Result<()>
 }
 
 #[test]
+fn always_indentation_is_local_to_each_part() -> Result<()> {
+    for balanced in [false, true] {
+        let mut out = dumper(80)?;
+        out.begin_join(BreakPolicy::Always)?;
+        out.text("first")?;
+        out.inc_indent()?;
+        out.new_line(None)?;
+        out.text("indented")?;
+        if balanced {
+            out.dec_indent()?;
+        }
+        out.next_join_part()?;
+        out.text(",")?;
+        out.new_line(Some(dumpany::core::Indentation::Increment(1)))?;
+        out.text("delimiter")?;
+        if balanced {
+            out.new_line(Some(dumpany::core::Indentation::Decrement(1)))?;
+        }
+        out.next_join_part()?;
+        out.text("second")?;
+        out.end_join()?;
+        out.new_line(None)?;
+        out.text("after")?;
+        let expected = format!(
+            "first\n{}indented,\n{}delimiter\nsecond\nafter\n",
+            " ".repeat(DumperConfig::default().indent_width),
+            " ".repeat(DumperConfig::default().indent_width),
+        );
+        assert_eq!(out.into_inner().unwrap(), expected.as_bytes());
+    }
+    Ok(())
+}
+
+#[test]
+fn nested_always_joins_allow_local_indentation() -> Result<()> {
+    let mut out = dumper(80)?;
+    out.begin_join(BreakPolicy::Always)?;
+    out.begin_join(BreakPolicy::Always)?;
+    out.new_line(Some(dumpany::core::Indentation::Increment(1)))?;
+    out.text("nested")?;
+    out.end_join()?;
+    out.new_line(None)?;
+    out.text("outer")?;
+    out.end_join()?;
+    let expected = format!(
+        "\n{}nested\nouter\n",
+        " ".repeat(DumperConfig::default().indent_width),
+    );
+    assert_eq!(out.into_inner().unwrap(), expected.as_bytes());
+    Ok(())
+}
+
+#[test]
+fn enclosing_policies_allow_indentation_in_nested_always_joins() -> Result<()> {
+    for policy in [BreakPolicy::Inherit, BreakPolicy::AsNeeded] {
+        for newline in [false, true] {
+            let mut out = dumper(80)?;
+            out.begin_join(policy)?;
+            out.begin_join(BreakPolicy::Always)?;
+            if newline {
+                out.new_line(Some(dumpany::core::Indentation::Increment(1)))?;
+            } else {
+                out.inc_indent()?;
+            }
+            out.text("nested")?;
+            out.end_join()?;
+            out.end_join()?;
+            out.new_line(None)?;
+            out.text("after")?;
+            let expected = format!(
+                "{}{}nested\nafter\n",
+                if newline { "\n" } else { "" },
+                " ".repeat(DumperConfig::default().indent_width),
+            );
+            assert_eq!(out.into_inner().unwrap(), expected.as_bytes());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn moved_items_align_local_contexts_at_the_new_column() -> Result<()> {
     let mut out = dumper(12)?;
     let mut outer = Context::new(Some("-> "), None);
