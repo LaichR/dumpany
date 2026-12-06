@@ -173,7 +173,7 @@ fn broken_part_boundaries_are_terminal() -> Result<()> {
         // Encoding accepts balanced overall content, but replay rejects a context
         // crossing an item boundary. No recording-time depth snapshots are needed.
         assert!(out.end_join().is_err());
-        assert!(out.dump_all().is_err());
+        assert!(out.finish().is_err());
     }
     Ok(())
 }
@@ -184,13 +184,13 @@ fn malformed_join_markers_are_rejected_during_replay() -> Result<()> {
     out.begin_join(BreakPolicy::Inherit)?;
     out.next_join_part()?;
     assert!(out.end_join().is_err());
-    assert!(out.dump_all().is_err());
+    assert!(out.finish().is_err());
 
     let mut out = dumper(8)?;
     out.open_context(None, None)?;
     out.end_join()?;
     assert!(out.close_context(None, false).is_err());
-    assert!(out.dump_all().is_err());
+    assert!(out.finish().is_err());
     Ok(())
 }
 
@@ -207,7 +207,7 @@ fn indentation_changes_and_enclosing_context_closes_are_terminal() -> Result<()>
             _ => out.close_context(None, false),
         }?;
         out.end_join()?;
-        assert!(out.dump_all().is_err());
+        assert!(out.finish().is_err());
         assert!(out.get_ref().is_empty());
     }
     Ok(())

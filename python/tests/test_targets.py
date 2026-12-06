@@ -89,7 +89,7 @@ def test_content_errors_preserve_exception_and_restore_main(operation):
         yield "tail"
 
     dumper.dump(Context(body(), name="root"))
-    dumper.dump_all()
+    dumper.finish()
     expected = "partialbodytail\n" if operation is Prologue else "bodytailpartial\n"
     assert stream.getvalue() == expected
 
@@ -104,7 +104,7 @@ def test_callbacks_can_write_to_selected_target():
             return "label:"
 
     dumper.dump(Context(["body", Prologue("root", Label())], name="root"))
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "before:label:body\n"
 
 

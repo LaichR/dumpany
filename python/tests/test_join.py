@@ -55,7 +55,7 @@ def test_invalid_iterable_and_iteration_error(render):
     assert caught.value is failure
     assert stream.getvalue() == ""
     with pytest.raises(OSError, match="failed"):
-        dumper.dump_all()
+        dumper.finish()
 
 
 def test_join_cycles_and_depth(render):

@@ -83,7 +83,7 @@ class Dumper:
     r"""
     Write structured, width-aware text to a Python text stream.
     
-    Output may be buffered. Call dump_all() explicitly to finish writing and
+    Output may be buffered. Call finish() explicitly to finish writing and
     flush the stream; the dumper never closes the stream.
     """
     def __new__(cls, stream: typing.Any, *, line_width: builtins.int = 120, new_line: builtins.str = '\n', auto_wrap: builtins.bool = True) -> Dumper:
@@ -128,7 +128,7 @@ class Dumper:
         :raises OSError: If text exceeds 65,535 Unicode characters, before output.
         :returns: None on success; writer errors propagate as exceptions.
         """
-    def dump_all(self, *, new_line: builtins.bool = True) -> None:
+    def finish(self, *, new_line: builtins.bool = True) -> None:
         r"""
         Finish the dump, emit pending text, and flush the Python stream.
         

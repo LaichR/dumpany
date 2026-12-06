@@ -113,7 +113,7 @@ enum DumperState {
 ///
 /// Content can be supplied out of order: a named context's prologue and epilogue
 /// appear before and after its body regardless of when they are supplied.
-/// Finish output explicitly with [`Self::dump_all`] or [`Self::into_inner`];
+/// Finish output explicitly with [`Self::finish`] or [`Self::into_inner`];
 /// dropping the dumper does not finish output.
 ///
 /// Formatting operations return an error after finalization or a writer failure.
@@ -383,7 +383,7 @@ impl<T: Write> Dumper<T> {
         mut self,
         new_line: bool,
     ) -> std::result::Result<T, IntoInnerError<T>> {
-        match self.dump_all_with_new_line(new_line) {
+        match self.finish_with_new_line(new_line) {
             Ok(()) => Ok(self.writer),
             Err(error) => Err(IntoInnerError {
                 error,
@@ -410,8 +410,8 @@ impl<T: Write> Dumper<T> {
     /// Returns `Ok(())` on success, or an error if a target is selected, the
     /// dumper has failed, or finishing output fails. A failure while finishing
     /// output prevents further use of the dumper.
-    pub fn dump_all(&mut self) -> Result<()> {
-        self.dump_all_with_new_line(true)
+    pub fn finish(&mut self) -> Result<()> {
+        self.finish_with_new_line(true)
     }
 
     /// Finish output, optionally ending the final line, and flush the writer.
@@ -429,7 +429,7 @@ impl<T: Write> Dumper<T> {
     ///
     /// Returns `Ok(())`, or an error if a target or wrapping region is active,
     /// the dumper has failed, or output fails. Output failures are terminal.
-    pub fn dump_all_with_new_line(&mut self, new_line: bool) -> Result<()> {
+    pub fn finish_with_new_line(&mut self, new_line: bool) -> Result<()> {
         if self.state == DumperState::Finalized {
             return Ok(());
         }

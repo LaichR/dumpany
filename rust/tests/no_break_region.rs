@@ -119,7 +119,7 @@ fn callback_error_is_preserved_and_permanently_fails_the_dumper() -> Result<()> 
     assert!(out.text("tail").is_err());
     assert!(out.end_no_break_region().is_err());
     assert!(out.close_context(None, true).is_err());
-    assert!(out.dump_all().is_err());
+    assert!(out.finish().is_err());
     assert!(out.into_inner().unwrap_err().into_inner().is_empty());
     Ok(())
 }
@@ -141,7 +141,7 @@ fn unmatched_region_boundaries_permanently_fail_the_dumper() -> Result<()> {
         ErrorKind::InvalidInput
     );
     assert!(out.text("tail").is_err());
-    assert!(out.dump_all().is_err());
+    assert!(out.finish().is_err());
     assert!(out.get_ref().is_empty());
     Ok(())
 }
@@ -151,9 +151,9 @@ fn a_region_cannot_close_an_enclosing_context() -> Result<()> {
     let mut out = dumper(30)?;
     out.open_context(None, Some("outer"))?;
     out.no_break_region(|out| out.close_context(None, true))?;
-    let error = out.dump_all().unwrap_err();
+    let error = out.finish().unwrap_err();
     assert_eq!(error.kind(), ErrorKind::InvalidInput);
-    assert!(out.dump_all().is_err());
+    assert!(out.finish().is_err());
     Ok(())
 }
 
@@ -176,7 +176,7 @@ fn contexts_cannot_cross_a_nested_region_boundary() -> Result<()> {
             out.close_context(None, false)?;
         }
         assert!(out.end_no_break_region().is_err());
-        assert!(out.dump_all().is_err());
+        assert!(out.finish().is_err());
     }
     Ok(())
 }
@@ -205,7 +205,7 @@ fn joins_cannot_cross_region_boundaries() -> Result<()> {
                 out.end_join()?;
             }
             assert!(out.end_no_break_region().is_err());
-            assert!(out.dump_all().is_err());
+            assert!(out.finish().is_err());
         }
     }
     Ok(())

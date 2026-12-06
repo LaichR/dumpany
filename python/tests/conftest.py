@@ -12,7 +12,7 @@ def render():
         stream = io.StringIO()
         dumper = Dumper(stream, **config)
         dumper.dump(value)
-        dumper.dump_all()
+        dumper.finish()
         return stream.getvalue()
 
     return render_value

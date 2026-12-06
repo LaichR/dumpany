@@ -11,7 +11,7 @@ def render(content, width=8):
     stream = io.StringIO()
     dumper = Dumper(stream, line_width=width)
     dumper.dump(content)
-    dumper.dump_all()
+    dumper.finish()
     return stream.getvalue()
 
 
@@ -62,7 +62,7 @@ def test_callback_error_permanently_fails_dumper():
     with pytest.raises(OSError, match="failed"):
         dumper.no_break("tail")
     with pytest.raises(OSError, match="failed"):
-        dumper.dump_all()
+        dumper.finish()
     assert stream.getvalue() == ""
 
 

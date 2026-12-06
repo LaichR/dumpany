@@ -15,7 +15,7 @@ fn explicit_selection_appends_and_restores_main() -> Result<()> {
     d.select_target(Target::Prologue(&name))?;
     drop(name);
     d.text("before:")?;
-    assert_eq!(d.dump_all().unwrap_err().kind(), ErrorKind::InvalidInput);
+    assert_eq!(d.finish().unwrap_err().kind(), ErrorKind::InvalidInput);
     assert!(d.close_context(None, true).is_err());
     assert!(d.select_target(Target::Epilogue("root")).is_err());
     d.select_main()?;
@@ -118,7 +118,7 @@ fn with_target_preserves_open_contexts_on_success_and_error() -> Result<()> {
 #[test]
 fn selection_is_rejected_after_finalization() -> Result<()> {
     let mut d = Dumper::new(Vec::new(), DumperConfig::default()).unwrap();
-    d.dump_all()?;
+    d.finish()?;
     assert!(d.select_main().is_err());
     assert!(d.select_target(Target::Prologue("root")).is_err());
     Ok(())

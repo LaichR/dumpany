@@ -9,7 +9,7 @@ def render(value, width=12, new_line="\n"):
     stream = io.StringIO()
     dumper = Dumper(stream, line_width=width, new_line=new_line)
     dumper.dump(value)
-    dumper.dump_all()
+    dumper.finish()
     return stream.getvalue()
 
 
@@ -95,7 +95,7 @@ def test_indentation_changes_inside_items_are_terminal(policy):
         dumper.dump(Join(", ", ["first", NewLine(increment=0)], breaks=policy))
     assert stream.getvalue() == ""
     with pytest.raises(OSError, match="failed"):
-        dumper.dump_all()
+        dumper.finish()
 
 
 @pytest.mark.parametrize("balanced", [False, True])

@@ -84,7 +84,7 @@ fn contexts_align_inside_wrapped_regions_and_errors_are_terminal() -> Result<()>
         })
         .unwrap_err();
     assert_eq!(error.to_string(), "original");
-    assert!(out.dump_all().is_err());
+    assert!(out.finish().is_err());
     assert!(out.get_ref().is_empty());
     Ok(())
 }

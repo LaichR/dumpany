@@ -56,7 +56,7 @@ def test_content_error_closes_context_and_preserves_exception():
         dumper.dump(Context(visitor(), prefix="- "))
     assert caught.value is failure
     dumper.dump("after")
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "- before\nafter\n"
 
 
@@ -116,7 +116,7 @@ def test_callbacks_can_use_dumper():
         yield "body"
 
     dumper.dump(Context(visitor()))
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "before:body\n"
 
 
@@ -178,7 +178,7 @@ def test_close_indentation_applies_during_content_error_cleanup():
     with pytest.raises(ValueError, match="content failed"):
         dumper.dump(Context(broken(), increment=1))
     dumper.dump("after")
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "before\n    after\n"
 def test_inline_context_preserves_parent_alignment():
     stream = io.StringIO()
@@ -187,7 +187,7 @@ def test_inline_context_preserves_parent_alignment():
         Context(["first", ..., "second"], prefix="call(", new_line=False),
         ");", ..., "tail",
     ], prefix="- "))
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "- call(first\n       second);\n  tail\n"
 
 
@@ -195,5 +195,5 @@ def test_inline_context_indentation_change_forces_newline():
     stream = io.StringIO()
     dumper = Dumper(stream)
     dumper.dump([Context("first", new_line=False, increment=0), "second"])
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "first\nsecond\n"
