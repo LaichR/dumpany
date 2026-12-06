@@ -41,5 +41,5 @@ school_class = SchoolClass("Class 4B", (
 stream = io.StringIO()
 dumper = Dumper(stream)
 dumper.dump(Context(class_yaml(school_class), name="school-class"))
-dumper.dump_all()
+dumper.finish()
 print(stream.getvalue(), end="")

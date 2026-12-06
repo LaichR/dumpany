@@ -9,7 +9,7 @@ def render(value, auto_wrap=True):
     stream = io.StringIO()
     dumper = Dumper(stream, line_width=5, auto_wrap=auto_wrap)
     dumper.dump(value)
-    dumper.dump_all()
+    dumper.finish()
     return stream.getvalue()
 
 
@@ -63,7 +63,7 @@ def test_callbacks_are_not_repeated_and_errors_are_preserved():
     assert caught.value is failure
     assert stream.getvalue() == ""
     with pytest.raises(OSError, match="failed"):
-        dumper.dump_all()
+        dumper.finish()
 
 
 def test_cycles_and_configured_line_endings():
@@ -74,5 +74,5 @@ def test_cycles_and_configured_line_endings():
     stream = io.StringIO()
     dumper = Dumper(stream, line_width=5, auto_wrap=False, new_line="\r\n")
     dumper.dump(AutoWrapRegion("aa bb cc"))
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "aa bb\r\ncc\r\n"

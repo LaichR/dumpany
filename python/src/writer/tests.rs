@@ -21,7 +21,7 @@ fn dumper_writes_unicode_and_leaves_stream_open() {
     let writer = Python::attach(|py| PythonWriter::new(stream.clone_ref(py)));
     let mut dumper = Dumper::new(writer, DumperConfig::default()).unwrap();
     dumper.text("héllo 世界 🦀").unwrap();
-    dumper.dump_all().unwrap();
+    dumper.finish().unwrap();
     drop(dumper);
     Python::attach(|py| {
         let stream = stream.bind(py);

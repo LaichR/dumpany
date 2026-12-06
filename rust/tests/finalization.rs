@@ -20,8 +20,8 @@ fn finalizes_fragments_without_adding_a_newline() -> io::Result<()> {
                 },
             )?;
             out.text(text)?;
-            out.dump_all_with_new_line(false)?;
-            out.dump_all()?;
+            out.finish_with_new_line(false)?;
+            out.finish()?;
             assert_eq!(out.get_ref().bytes, expected.as_bytes());
             assert_eq!(out.get_ref().flushes, 1);
             assert!(out.text("more").is_err());
@@ -93,8 +93,8 @@ fn finalizes_pending_lines_once_and_leaves_writer_usable() -> io::Result<()> {
         if !text.is_empty() {
             d.text(text)?;
         }
-        d.dump_all()?;
-        d.dump_all()?;
+        d.finish()?;
+        d.finish()?;
         assert_eq!(d.get_ref().bytes, expected.as_bytes());
         assert_eq!(d.get_ref().flushes, 1);
         assert!(d.text("more").is_err());
@@ -122,7 +122,7 @@ fn finalizes_nested_contexts_and_sections() -> io::Result<()> {
     d.text("body")?;
     d.with_target(Target::Prologue("child"), |d| d.text("before:"))?;
     d.with_target(Target::Epilogue("child"), |d| d.text(":after"))?;
-    d.dump_all()?;
+    d.finish()?;
     assert_eq!(d.get_ref().bytes, b"before:body:after\n\n");
     assert_eq!(d.get_ref().flushes, 1);
     Ok(())
@@ -134,14 +134,11 @@ fn target_scope_rejection_does_not_finalize() -> io::Result<()> {
     let mut d = Dumper::new(writer, DumperConfig::default()).unwrap();
     d.open_context(None, Some("root"))?;
     d.with_target(Target::Prologue("root"), |d| {
-        assert_eq!(
-            d.dump_all().unwrap_err().kind(),
-            io::ErrorKind::InvalidInput
-        );
+        assert_eq!(d.finish().unwrap_err().kind(), io::ErrorKind::InvalidInput);
         d.text("before:")
     })?;
     d.text("body")?;
-    d.dump_all()?;
+    d.finish()?;
     assert_eq!(d.get_ref().bytes, b"before:body\n");
     Ok(())
 }
@@ -156,7 +153,7 @@ fn failures_are_terminal_and_preserve_original_error() -> io::Result<()> {
         };
         let mut d = Dumper::new(writer, DumperConfig::default()).unwrap();
         d.text("hello")?;
-        let error = d.dump_all().unwrap_err();
+        let error = d.finish().unwrap_err();
         assert_eq!(
             error.to_string(),
             if fail_write {
@@ -167,7 +164,7 @@ fn failures_are_terminal_and_preserve_original_error() -> io::Result<()> {
         );
         let bytes = d.get_ref().bytes.clone();
         let flushes = d.get_ref().flushes;
-        assert!(d.dump_all().is_err());
+        assert!(d.finish().is_err());
         assert!(d.text("more").is_err());
         assert_eq!(d.get_ref().bytes, bytes);
         assert_eq!(d.get_ref().flushes, flushes);
@@ -183,7 +180,7 @@ fn ordinary_write_failure_also_prevents_finalization_retry() -> io::Result<()> {
     };
     let mut d = Dumper::new(writer, DumperConfig::default()).unwrap();
     assert!(d.text("hello\n").is_err());
-    assert!(d.dump_all().is_err());
+    assert!(d.finish().is_err());
     assert_eq!(d.get_ref().bytes, b"h");
     Ok(())
 }

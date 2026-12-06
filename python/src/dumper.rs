@@ -9,7 +9,7 @@ mod dispatch;
 #[gen_stub_pyclass]
 /// Write structured, width-aware text to a Python text stream.
 ///
-/// Output may be buffered. Call dump_all() explicitly to finish writing and
+/// Output may be buffered. Call finish() explicitly to finish writing and
 /// flush the stream; the dumper never closes the stream.
 #[pyclass(name = "Dumper", module = "dumpany", unsendable)]
 pub struct PyDumper {
@@ -92,9 +92,9 @@ impl PyDumper {
     ///     Explicit breaks, including context closing breaks, are never removed.
     /// :returns: None on success; output errors propagate as exceptions.
     #[pyo3(signature = (*, new_line=true))]
-    fn dump_all(&mut self, new_line: bool) -> PyResult<()> {
+    fn finish(&mut self, new_line: bool) -> PyResult<()> {
         self.inner
-            .dump_all_with_new_line(new_line)
+            .finish_with_new_line(new_line)
             .map_err(PyErr::from)
     }
 }

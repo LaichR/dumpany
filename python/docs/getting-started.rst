@@ -22,7 +22,7 @@ items should wrap without repeating that prefix. This is what a
    dumper = Dumper(stream, line_width=24)
    dumper.dump("Release checklist\n")
    dumper.dump(Context(task, prefix="- ") for task in tasks)
-   dumper.dump_all()
+   dumper.finish()
    print(stream.getvalue(), end="")
 
 Output:
@@ -48,7 +48,7 @@ How the pieces fit together
 * Operations describe formatting rather than producing strings themselves.
   For example, ``Context`` groups aligned content, ``NewLine`` controls line
   breaks and indentation, and ``Join`` inserts separators.
-* :py:meth:`~dumpany.Dumper.dump_all` finishes the output and flushes the stream
+* :py:meth:`~dumpany.Dumper.finish` finishes the output and flushes the stream
   without closing it. Call it explicitly; after finalization, no further text
   may be added. Output can be buffered before this call.
 

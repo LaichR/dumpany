@@ -125,5 +125,5 @@ def test_callbacks_can_use_dumper_without_borrow_conflicts():
         yield Label()
 
     dumper.dump(items())
-    dumper.dump_all()
+    dumper.finish()
     assert stream.getvalue() == "items:prefix:label\n"

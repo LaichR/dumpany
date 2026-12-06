@@ -4,7 +4,7 @@
 //! [`core::Dump`] operations, iterators, or tuple lists. Named contexts allow
 //! prologues and epilogues to be supplied separately from their bodies.
 //!
-//! Finish output explicitly with [`core::Dumper::dump_all`] or
+//! Finish output explicitly with [`core::Dumper::finish`] or
 //! [`core::Dumper::into_inner`].
 //!
 //! # Examples

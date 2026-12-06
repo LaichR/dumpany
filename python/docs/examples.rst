@@ -35,7 +35,7 @@ Closing that context increases the indentation for the function body:
        "...",
        NewLine(decrement=1),
    ])
-   dumper.dump_all()
+   dumper.finish()
    print(stream.getvalue(), end="")
 
 Output:
