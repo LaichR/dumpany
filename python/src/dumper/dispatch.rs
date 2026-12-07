@@ -125,7 +125,7 @@ fn dump_region(
             }
         }
         Err(error) => {
-            dumper.try_borrow_mut()?.inner.abort_no_break_region();
+            dumper.try_borrow_mut()?.inner.abort();
             Err(error)
         }
     }

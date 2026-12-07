@@ -682,13 +682,16 @@ impl<T: Write> Dumper<T> {
         match body(self) {
             Ok(value) => self.end_no_break_region().map(|()| value),
             Err(error) => {
-                self.abort_no_break_region();
+                self.abort();
                 Err(error)
             }
         }
     }
 
     /// Begin a no-break region; prefer [`Self::no_break_region`].
+    ///
+    /// Low-level region access for callers managing boundaries themselves.
+    /// Prefer the closure-based API, which handles completion and failure.
     ///
     /// Returns `Ok(())`, or an error if the dumper is finalized or has failed.
     /// Regions may nest. Pair each call with [`Self::end_no_break_region`].
@@ -727,16 +730,20 @@ impl<T: Write> Dumper<T> {
             Ok(())
         })();
         if result.is_err() {
-            self.abort_no_break_region();
+            self.abort();
         }
         result
     }
 
-    /// Permanently fail the dumper after an error while producing a region.
+    /// Permanently fail the dumper after an error while producing output.
+    ///
+    /// Low-level failure handling for manually managed regions and contexts.
+    /// Prefer [`Self::no_break_region`], [`Self::auto_wrap_region`], and
+    /// [`crate::context::Context::with`] for closure-based scope management.
     ///
     /// Pending output is discarded and subsequent operations return an
     /// error. This does not undo bytes already written. Returns nothing.
-    pub fn abort_no_break_region(&mut self) {
+    pub fn abort(&mut self) {
         self.state = DumperState::Failed;
     }
 
@@ -752,13 +759,14 @@ impl<T: Write> Dumper<T> {
         match body(self) {
             Ok(value) => self.end_auto_wrap_region().map(|()| value),
             Err(error) => {
-                self.abort_auto_wrap_region();
+                self.abort();
                 Err(error)
             }
         }
     }
 
     /// Begin an automatically wrapped region; prefer [`Self::auto_wrap_region`].
+    /// Low-level region access; the closure-based API handles completion and failure.
     /// Pair with [`Self::end_auto_wrap_region`]. Returns an error if inactive.
     pub fn begin_auto_wrap_region(&mut self) -> Result<()> {
         self.begin_region(true)
@@ -768,11 +776,6 @@ impl<T: Write> Dumper<T> {
     /// Returns an output or boundary error; errors permanently fail the dumper.
     pub fn end_auto_wrap_region(&mut self) -> Result<()> {
         self.end_region()
-    }
-
-    /// Permanently fail the dumper after a region error, discarding pending output.
-    pub fn abort_auto_wrap_region(&mut self) {
-        self.abort_no_break_region();
     }
 
     fn in_region(&self) -> bool {
@@ -1020,6 +1023,8 @@ impl<T: Write> Dumper<T> {
     ///
     /// Continuation lines align with the content after the prefix. Contexts may
     /// nest; their output is emitted when the outermost context closes.
+    /// This is low-level context access; prefer [`crate::context::Context::with`]
+    /// for closure-based scope management.
     ///
     /// # Arguments
     ///
@@ -1097,7 +1102,7 @@ impl<T: Write> Dumper<T> {
             .is_none_or(|recorder| !recorder.can_close_context())
         {
             if self.in_region() {
-                self.abort_no_break_region();
+                self.abort();
                 return Err(Error::new(
                     ErrorKind::InvalidInput,
                     "cannot close a context outside the wrapping region",

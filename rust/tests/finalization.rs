@@ -5,6 +5,24 @@ use dumpany::core::{Dumper, DumperConfig, Target};
 use std::io::{self, Write};
 
 #[test]
+fn abort_prevents_pending_output_and_further_use() -> io::Result<()> {
+    for auto_wrap in [false, true] {
+        let mut out = Dumper::new(Vec::new(), DumperConfig::default())?;
+        if auto_wrap {
+            out.begin_auto_wrap_region()?;
+        } else {
+            out.begin_no_break_region()?;
+        }
+        out.text("pending")?;
+        out.abort();
+        assert!(out.text("after").is_err());
+        assert!(out.finish().is_err());
+        assert!(out.get_ref().is_empty());
+    }
+    Ok(())
+}
+
+#[test]
 fn finalizes_fragments_without_adding_a_newline() -> io::Result<()> {
     for ending in ["\n", "\r\n", "<br>"] {
         for (text, expected) in [
