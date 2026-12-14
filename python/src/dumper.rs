@@ -24,16 +24,19 @@ impl PyDumper {
     /// :param stream: A Python text stream with write(str) and flush() methods.
     ///     The dumper never closes it.
     /// :param line_width: Preferred line width in Unicode characters.
-    ///     Defaults to 120. Normal indentation uses four spaces per level.
+    ///     Defaults to 120.
+    /// :param indent_width: Spaces per normal indentation level. Defaults to 4.
+    ///     Must be non-negative; 0 disables indentation spacing.
     /// :param new_line: Line-ending sequence, such as ``"\n"`` or ``"\r\n"``.
     ///     Defaults to ``"\n"``. Must not be empty.
     /// :param auto_wrap: Whether ordinary text wraps automatically. Defaults to
     ///     True. AutoWrapRegion and NoBreakRegion override this within their content.
     #[new]
-    #[pyo3(signature = (stream, *, line_width=120, new_line="\n", auto_wrap=true))]
+    #[pyo3(signature = (stream, *, line_width=120, indent_width=4, new_line="\n", auto_wrap=true))]
     fn new(
         stream: Py<PyAny>,
         line_width: usize,
+        indent_width: usize,
         new_line: &str,
         auto_wrap: bool,
     ) -> PyResult<Self> {
@@ -42,9 +45,9 @@ impl PyDumper {
                 PythonWriter::new(stream),
                 DumperConfig {
                     line_width,
+                    indent_width,
                     auto_wrap,
                     new_line: new_line.to_owned(),
-                    ..DumperConfig::default()
                 },
             )
             .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?,
