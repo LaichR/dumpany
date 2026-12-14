@@ -22,7 +22,7 @@ __version__: builtins.str
 class AutoWrapRegion:
     r"""
     Dump composed content with automatic line wrapping enabled.
-
+    
     Overrides the enclosing wrapping mode and restores it afterward. Regions
     may nest, including NoBreakRegion. Contexts and joins must stay inside the
     region; target switching and finalization inside it are forbidden. Errors
@@ -31,7 +31,7 @@ class AutoWrapRegion:
     def __new__(cls, content: typing.Any) -> AutoWrapRegion:
         r"""
         Create an automatically wrapped region.
-
+        
         :param content: Any value accepted by Dumper.dump(), including iterators.
             Consumed only when dumped; iterators and callbacks run once.
         """
@@ -86,14 +86,16 @@ class Dumper:
     Output may be buffered. Call finish() explicitly to finish writing and
     flush the stream; the dumper never closes the stream.
     """
-    def __new__(cls, stream: typing.Any, *, line_width: builtins.int = 120, new_line: builtins.str = '\n', auto_wrap: builtins.bool = True) -> Dumper:
+    def __new__(cls, stream: typing.Any, *, line_width: builtins.int = 120, indent_width: builtins.int = 4, new_line: builtins.str = '\n', auto_wrap: builtins.bool = True) -> Dumper:
         r"""
         Create a dumper for a stream supporting write(str) and flush().
         
         :param stream: A Python text stream with write(str) and flush() methods.
             The dumper never closes it.
         :param line_width: Preferred line width in Unicode characters.
-            Defaults to 120. Normal indentation uses four spaces per level.
+            Defaults to 120.
+        :param indent_width: Spaces per normal indentation level. Defaults to 4.
+            Must be non-negative; 0 disables indentation spacing.
         :param new_line: Line-ending sequence, such as ``"\n"`` or ``"\r\n"``.
             Defaults to ``"\n"``. Must not be empty.
         :param auto_wrap: Whether ordinary text wraps automatically. Defaults to
@@ -300,3 +302,4 @@ class BreakPolicy(enum.Enum):
     Break after a delimiter if the next item's first line does not fit.
     Items do not wrap automatically unless an AutoWrapRegion explicitly enables it.
     """
+
