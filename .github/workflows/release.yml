@@ -65,6 +65,31 @@ jobs:
       pages: write
       id-token: write
 
+  pypi:
+    name: Publish Python packages to PyPI
+    needs: [validate, python]
+    if: needs.validate.outputs.package != 'rs'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/dumpany
+    permissions:
+      id-token: write
+    steps:
+      - name: Download Python wheels
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: dumpany-wheels-*
+          path: dist
+          merge-multiple: true
+      - name: Download Python source distribution
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: dumpany-sdist
+          path: dist
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@1.14.3
+
   publish:
     name: Create GitHub release
     needs: [validate, rust, python]
