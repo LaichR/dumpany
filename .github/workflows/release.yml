@@ -88,7 +88,7 @@ jobs:
           name: dumpany-sdist
           path: dist
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@1.14.3
+        uses: pypa/gh-action-pypi-publish@v1.14.3
 
   publish:
     name: Create GitHub release
