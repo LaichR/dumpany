@@ -13,6 +13,51 @@ fn dumper(width: usize) -> Result<Dumper<Vec<u8>>> {
 }
 
 #[test]
+fn explicit_policies_can_break_before_the_first_item() -> Result<()> {
+    for policy in [BreakPolicy::AsNeeded, BreakPolicy::Always] {
+        for (prefix, items, expected) in [
+            (
+                "pre ",
+                vec![Text("abc"), Text("d")],
+                if policy == BreakPolicy::Always {
+                    "pre\nabc,\nd\n"
+                } else {
+                    "pre\nabc, d\n"
+                },
+            ),
+            ("pre ", vec![Text("abcd")], "pre abcd\n"),
+            ("pre ", vec![Text("abcde")], "pre\nabcde\n"),
+            ("", vec![Text("oversized")], "oversized\n"),
+        ] {
+            let mut out = dumper(8)?;
+            out.text(prefix)?;
+            out.join_with_breaks(items, Text(", "), policy)?;
+            assert_eq!(out.into_inner().unwrap(), expected.as_bytes());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn as_needed_reserves_the_following_delimiter() -> Result<()> {
+    for (width, delimiter, expected) in [
+        (7, ", ", "a,\nbbb, c\n"),
+        (8, ", ", "a, bbb,\nc\n"),
+        (6, ", ", "a,\nbbb, c\n"),
+        (8, ",\nlong", "a,\nlongbbb,\nlongc\n"),
+    ] {
+        let mut out = dumper(width)?;
+        out.join_with_breaks(
+            [Text("a"), Text("bbb"), Text("c")],
+            Text(delimiter),
+            BreakPolicy::AsNeeded,
+        )?;
+        assert_eq!(out.into_inner().unwrap(), expected.as_bytes());
+    }
+    Ok(())
+}
+
+#[test]
 fn policies_control_argument_breaks_inside_no_break_region() -> Result<()> {
     for (policy, expected) in [
         (BreakPolicy::Inherit, "call(aaa, bbb, ccc)\n"),

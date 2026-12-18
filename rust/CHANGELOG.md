@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Fixed
+
+- Account for following delimiters when wrapping joins, and break before the first item when needed.
+
 ## [0.1.0] - 2026-11-14
 
 ### Added
