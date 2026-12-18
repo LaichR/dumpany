@@ -73,7 +73,7 @@ def test_callbacks_and_delimiters_are_recorded_once_per_gap():
             calls.append(text)
             yield text
 
-    assert render(Join(Delimiter(), items(), breaks=BreakPolicy.AsNeeded), width=8) == "aaa, bbb,\nccc\n"
+    assert render(Join(Delimiter(), items(), breaks=BreakPolicy.AsNeeded), width=8) == "aaa,\nbbb, ccc\n"
     assert calls == ["aaa", "bbb", "delimiter", "ccc", "delimiter"]
 
 

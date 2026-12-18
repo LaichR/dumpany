@@ -815,9 +815,18 @@ impl<T: Write> Dumper<T> {
     /// * `delimiter` — Dumped once for each gap, retaining its own explicit breaks.
     /// * `breaks` — Inherit surrounding wrapping, always break, or break as needed.
     ///
-    /// Explicit policies keep delimiters attached to preceding items, even if
-    /// they overflow. AsNeeded breaks when the next item's first line will not
-    /// fit, including its prologue and epilogue content. The first item starts here.
+    /// Line breaks are handled depending on the configured break policy.
+    /// Always places each pair of item and delimiter on a new line, except
+    /// that the first pair stays on the current line if it fits. If the current
+    /// line already contains text and the first pair does not fit, a break is
+    /// inserted before the first item.
+    /// AsNeeded starts an item on a new line when its first line, including any
+    /// prologue, epilogue, and following delimiter up to the first newline, does
+    /// not fit on the current line. This also applies to the first item when
+    /// the current line already contains content. The final item reserves no
+    /// delimiter space. An item and its delimiter may exceed the width when
+    /// they cannot fit on an empty line; items are not split by this policy.
+    /// Both explicit policies keep delimiters attached to preceding items.
     /// Contexts and regions must balance within each item or delimiter; target
     /// switching is not allowed inside a join. Always permits indentation changes
     /// local to each item or delimiter; unbalanced changes are discarded at its
@@ -1331,15 +1340,25 @@ impl<T: Write> Dumper<T> {
                     self.flush_line()?;
                 }
                 let mut text = self.render_join_part(prologues, epilogues, part, policy)?;
-                let first = text
+                let check_fit = policy == BreakPolicy::AsNeeded || index == 0;
+                let measured = if check_fit && index % 2 == 0 && !end {
+                    let mut remaining = *bytes;
+                    let (delimiter, _) = crate::operations::join_part(&mut remaining)?;
+                    let mut combined = Vec::with_capacity(part.len() + delimiter.len());
+                    combined.extend_from_slice(part);
+                    combined.extend_from_slice(delimiter);
+                    self.render_join_part(prologues, epilogues, &combined, policy)?
+                } else {
+                    text.clone()
+                };
+                let first = measured
                     .split(&self.config.new_line)
                     .next()
                     .unwrap_or("")
                     .chars()
                     .count();
-                if index > 0
-                    && index % 2 == 0
-                    && policy == BreakPolicy::AsNeeded
+                if index % 2 == 0
+                    && check_fit
                     && first > 0
                     && !self.current_line.trim().is_empty()
                     && self.current_line.chars().count() + first > self.config.line_width
