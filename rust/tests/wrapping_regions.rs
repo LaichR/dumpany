@@ -35,6 +35,24 @@ fn configured_mode_is_restored_after_alternating_regions() -> Result<()> {
 }
 
 #[test]
+fn appended_word_is_wrapped() -> Result<()> {
+    let mut out = dumper(true)?;
+    out.text("123456")?;
+    out.text(" is averybignumber")?;
+    assert_eq!(out.into_inner().unwrap(), b"123456\nis\naverybignumber\n");
+    Ok(())
+}
+
+#[test]
+fn append_long_word_that_does_not_fit() -> Result<()> {
+    let mut out = dumper(true)?;
+    out.text("123456 ")?;
+    out.text("789ABC")?;
+    assert_eq!(out.into_inner().unwrap(), b"123456\n789ABC\n");
+    Ok(())
+}
+
+#[test]
 fn identical_regions_do_not_toggle_and_dump_values_are_composable() -> Result<()> {
     let mut out = dumper(false)?;
     AutoWrapRegion(AutoWrapRegion(Text("aa bb cc"))).dump(&mut out)?;

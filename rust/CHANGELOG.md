@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Fixed
+
+- Wrap appended text before an unbreakable fragment when needed, and discard separator spaces and tabs after automatic line breaks while preserving indentation and context alignment.
+
 ## [0.2.0] - 2026-12-18
 
 ### Fixed

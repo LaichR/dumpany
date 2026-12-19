@@ -82,6 +82,9 @@ pub trait Dump {
 /// width of 120 Unicode characters.
 pub struct DumperConfig {
     /// Whether ordinary text wraps automatically by default. Defaults to true.
+    /// Spaces and tabs following an automatically inserted break are discarded;
+    /// configured indentation and context alignment are preserved. Unbreakable
+    /// text may exceed the preferred line width.
     pub auto_wrap: bool,
     /// Nonempty sequence used to separate lines.
     pub new_line: String,
@@ -1488,8 +1491,15 @@ impl<T: Write> Dumper<T> {
     fn get_indentation_string(&self) -> String {
         " ".repeat(self.indent * self.config.indent_width)
     }
-    // Reserve space when possible, allowing overflow on a fresh line.
-    fn ensure_line_space(&mut self, required_width: usize) -> Result<()> {
+    /// Reserve space for `required_width` Unicode characters on the current line.
+    ///
+    /// With automatic wrapping enabled, breaks a nonblank line if the requested
+    /// width does not fit. Prepares indentation on a fresh line, allowing overflow
+    /// when the requested width cannot fit there either.
+    ///
+    /// Returns whether an automatic break was inserted, or an output error.
+    fn ensure_line_space(&mut self, required_width: usize) -> Result<bool> {
+        let mut autowrap = false;
         if self.auto_wrap
             && !self.current_line.trim().is_empty()
             && self
@@ -1500,9 +1510,10 @@ impl<T: Write> Dumper<T> {
                 > self.config.line_width
         {
             self.flush_line()?;
+            autowrap = true;
         }
         self.prepare_line_indentation();
-        Ok(())
+        Ok(autowrap)
     }
 
     // Start an empty line at the active context margin or normal indentation.
@@ -1568,11 +1579,28 @@ impl<T: Write> Dumper<T> {
         self.current_line.push_str(line);
     }
 
+    /// Append `line`, wrapping at spaces, tabs, commas, or semicolons.
+    ///
+    /// Discards separator spaces and tabs after automatic breaks, preserving
+    /// indentation and context alignment. Unbreakable fragments may overflow a
+    /// fresh line. Returns `Ok(())` on success, or an output error.
     fn process_line_wrapped(&mut self, line: &str) -> Result<()> {
         let f = |x: char| matches!(x, ' ' | '\t' | ',' | ';');
-        let mut end = line.len();
+        let autowrap;
+        if let Some(min_len) = line.find(f) {
+            if min_len == 0 {
+                autowrap = self.ensure_line_space(1)?;
+            } else {
+                autowrap = self.ensure_line_space(line[..min_len].chars().count())?;
+            }
+        } else {
+            autowrap = self.ensure_line_space(line.chars().count())?;
+        }
         let mut head = line;
-        self.ensure_line_space(1)?;
+        if autowrap {
+            head = head.trim_start_matches([' ', '\t']);
+        }
+        let mut end = head.len();
         while head.chars().count() + self.current_line.chars().count() > self.config.line_width {
             if let Some(mut pos) = head[..end].rfind(&f) {
                 if head[..pos].chars().count() + self.current_line.chars().count()
@@ -1583,7 +1611,7 @@ impl<T: Write> Dumper<T> {
                     }
                     self.flush_line()?;
                     self.ensure_line_space(1)?;
-                    head = &head[pos..];
+                    head = head[pos..].trim_start_matches([' ', '\t']);
                     end = head.len()
                 } else {
                     end = pos;
