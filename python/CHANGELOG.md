@@ -7,6 +7,8 @@
 ### Fixed
 
 - Continue wrapping after oversized words, preserving separators between fragments that remain on the same line.
+- Wrap text only at spaces and tabs, keeping punctuation attached to words to avoid punctuation-only lines.
+- Keep word fragments together across consecutive text calls instead of treating call boundaries as wrap positions.
 
 ## [0.3.0] - 2026-12-19
 
