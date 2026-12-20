@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+### Fixed
+
+- Continue wrapping after oversized words, preserving separators between fragments that remain on the same line.
+
 ## [0.3.0] - 2026-12-19
 
 ### Fixed
