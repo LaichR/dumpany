@@ -35,6 +35,38 @@ fn configured_mode_is_restored_after_alternating_regions() -> Result<()> {
 }
 
 #[test]
+fn text_calls_do_not_split_words() -> Result<()> {
+    for recorded in [false, true] {
+        let mut out = dumper(true)?;
+        if recorded {
+            out.open_context(None, None)?;
+        }
+        out.text("hello")?;
+        out.text("world")?;
+        if recorded {
+            out.close_context(None, false)?;
+        }
+        assert_eq!(out.into_inner().unwrap(), b"helloworld\n");
+    }
+    Ok(())
+}
+
+#[test]
+fn configured_newline_can_span_text_calls() -> Result<()> {
+    let mut out = Dumper::new(
+        Vec::new(),
+        DumperConfig {
+            new_line: "\r\n".into(),
+            ..DumperConfig::default()
+        },
+    )?;
+    out.text("first\r")?;
+    out.text("\nsecond")?;
+    assert_eq!(out.into_inner().unwrap(), b"first\r\nsecond\r\n");
+    Ok(())
+}
+
+#[test]
 fn appended_word_is_wrapped() -> Result<()> {
     let mut out = dumper(true)?;
     out.text("123456")?;

@@ -27,13 +27,18 @@ def test_alternating_regions_restore_the_initial_mode(initial):
 
 
 def test_break_after_long_word():
-    value = AutoWrapRegion(["123456", "ok is fine"])
+    value = AutoWrapRegion(["123456", " ok is fine"])
     assert render(value) == "123456\nok is\nfine\n"
 
 
 def test_breaks_correctly_after_long_word():
     value = AutoWrapRegion(["123456 ok is fine"])
     assert render(value) == "123456\nok is\nfine\n"
+
+
+def test_fragment():
+    value = ["hel", "lo"]
+    assert render(value) == "hello\n"
 
 
 def test_identical_regions_and_no_break_literals():

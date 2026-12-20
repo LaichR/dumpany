@@ -146,6 +146,8 @@ pub struct Dumper<T: Write> {
     prologues: HashMap<String, Recorder>,
     epilogues: HashMap<String, Recorder>,
     current_line: String,
+    // Incomplete logical input line, independent of text operation boundaries.
+    current_input: String,
     left_margin: Vec<usize>,
     selected_target: Option<SelectedTarget>,
     // Regions and joins share the active recorder; only their outermost scope
@@ -343,6 +345,7 @@ impl<T: Write> Dumper<T> {
             epilogues: HashMap::new(),
             indent: 0,
             current_line: String::new(),
+            current_input: String::new(),
             left_margin: Vec::new(),
             selected_target: None,
             region_recording: RecordingState::default(),
@@ -459,6 +462,7 @@ impl<T: Write> Dumper<T> {
             while self.recorder.is_some() {
                 self.close_context(None, new_line)?;
             }
+            self.drain_input()?;
             if !self.current_line.is_empty() {
                 self.flush_line_with_new_line(new_line)?;
             }
@@ -603,6 +607,12 @@ impl<T: Write> Dumper<T> {
     }
 
     /// Append text, treating occurrences of the configured line ending as line breaks.
+    ///
+    /// Consecutive calls continue the same input line and do not introduce word
+    /// boundaries. Incomplete lines are buffered until a line break, formatting
+    /// boundary (such as a context, region, or join part), or finalization.
+    /// Processing buffered text may insert automatic breaks without adding an
+    /// explicit ending newline.
     ///
     /// # Arguments
     ///
@@ -983,6 +993,7 @@ impl<T: Write> Dumper<T> {
         if let Some(recorder) = &mut self.recorder {
             recorder.inc_indent(1)?;
         } else {
+            self.drain_input()?;
             self.indent += 1;
         }
         Ok(())
@@ -997,6 +1008,7 @@ impl<T: Write> Dumper<T> {
         if let Some(recorder) = &mut self.recorder {
             recorder.dec_indent(1)?;
         } else {
+            self.drain_input()?;
             self.indent = self.indent.saturating_sub(1);
         }
         Ok(())
@@ -1169,6 +1181,7 @@ impl<T: Write> Dumper<T> {
     // Every outermost scope emits through the same path, retaining sections until
     // the full recording is available. Errors never trigger retries or rollback.
     fn emit_recording(&mut self) -> Result<()> {
+        self.drain_input()?;
         let recorder = self.recorder.take().expect("root recorder exists");
         let prologues = std::mem::take(&mut self.prologues);
         let epilogues = std::mem::take(&mut self.epilogues);
@@ -1208,6 +1221,7 @@ impl<T: Write> Dumper<T> {
         if let Some(epilogue) = context.name.and_then(|name| epilogues.get(name)) {
             self.dump_recorder(prologues, epilogues, epilogue)?;
         }
+        self.drain_input()?;
         if has_prefix {
             self.release_left_margin();
         }
@@ -1237,7 +1251,11 @@ impl<T: Write> Dumper<T> {
         scope: ContentScope,
     ) -> Result<bool> {
         while !bytes.is_empty() {
-            match Operation::from_bytes(bytes)? {
+            let operation = Operation::from_bytes(bytes)?;
+            if !matches!(operation, Operation::Text(_)) {
+                self.drain_input()?;
+            }
+            match operation {
                 Operation::Join(policy) => {
                     let restricted = usize::from(policy != BreakPolicy::Always);
                     self.join_replay_depth += restricted;
@@ -1299,6 +1317,7 @@ impl<T: Write> Dumper<T> {
                 }
             }
         }
+        self.drain_input()?;
         match scope {
             ContentScope::Context => Err(Error::new(ErrorKind::UnexpectedEof, "unclosed context")),
             ContentScope::Region => Err(Error::new(
@@ -1372,10 +1391,11 @@ impl<T: Write> Dumper<T> {
                 }
                 let previous = self.auto_wrap;
                 self.auto_wrap = false;
-                let result = self.dump_text(&text);
+                let result = self.dump_text(&text).and_then(|_| self.drain_input());
                 self.auto_wrap = previous;
                 result?;
             }
+            self.drain_input()?;
             if end {
                 return Ok(());
             }
@@ -1442,6 +1462,7 @@ impl<T: Write> Dumper<T> {
     }
 
     fn dump_no_break(&mut self, text: &str, length: u16) -> Result<()> {
+        self.drain_input()?;
         if text.is_empty() {
             return Ok(());
         }
@@ -1452,16 +1473,23 @@ impl<T: Write> Dumper<T> {
 
     fn dump_text(&mut self, text: &str) -> Result<()> {
         let new_line = self.config.new_line.clone();
-        let mut iter = text.split(new_line.as_str());
+        self.current_input.push_str(text);
+        while let Some(pos) = self.current_input.find(new_line.as_str()) {
+            let remaining = self.current_input.split_off(pos + new_line.len());
+            self.current_input.truncate(pos);
+            self.drain_input()?;
+            self.flush_line()?;
+            self.current_input = remaining;
+        }
+        Ok(())
+    }
 
-        if let Some(mut current) = iter.next() {
-            for next in iter {
-                // current is definitely NOT the last
-                self.process_line(current, true)?;
-                current = next;
-            }
-            // current is the last
-            self.process_line(current, false)?;
+    /// Process the pending input line without adding an explicit newline.
+    /// Returns `Ok(())` on success, or a formatting or output error.
+    fn drain_input(&mut self) -> Result<()> {
+        if !self.current_input.is_empty() {
+            let input = std::mem::take(&mut self.current_input);
+            self.process_line(&input, false)?;
         }
         Ok(())
     }
@@ -1551,6 +1579,7 @@ impl<T: Write> Dumper<T> {
     }
 
     fn flush_line_with_new_line(&mut self, new_line: bool) -> Result<()> {
+        self.drain_input()?;
         if self.current_line.ends_with(' ') {
             self.current_line = self.current_line.trim_end().into();
         }
