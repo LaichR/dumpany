@@ -1531,14 +1531,19 @@ impl<T: Write> Dumper<T> {
 
     /// add a line and return false if the delimiter needs to go on the next line
     /// since it did not fit anymore
-    fn add_line(&mut self, line: &str, delimiter: char) -> bool {
-        self.current_line.push_str(line);
-        if self.current_line.chars().count() < self.config.line_width && !delimiter.is_whitespace()
-        {
-            self.current_line.push(delimiter);
-            return true;
+    fn add_fragment_to_line(&mut self, fragment: &str, delimiter: Option<char>) -> Result<()> {
+        self.current_line.push_str(fragment);
+        if let Some(ch) = delimiter {
+            if self.current_line.chars().count() < self.config.line_width {
+                self.current_line.push(ch)
+            } else if self.current_line.chars().count() >= self.config.line_width
+                && !ch.is_whitespace()
+            {
+                self.ensure_line_space(1)?;
+                self.current_line.push(ch);
+            }
         }
-        delimiter.is_whitespace() // the delimiter doesn't need to be processed again!
+        Ok(())
     }
 
     fn flush_line(&mut self) -> Result<()> {
@@ -1579,49 +1584,49 @@ impl<T: Write> Dumper<T> {
         self.current_line.push_str(line);
     }
 
+    /// Reserve space for the first fragment of `text`, ending at a space, tab,
+    /// comma, or semicolon. A leading separator reserves one character.
+    ///
+    /// Returns whether an automatic break was inserted, or an output error.
+    fn reserve_fragment(&mut self, text: &str) -> Result<bool> {
+        let width = match text.find(Self::BREAK_DELIMITERS) {
+            Some(pos) => text[..pos].chars().count().max(1),
+            None => text.chars().count(),
+        };
+        self.ensure_line_space(width)
+    }
+
+    const BREAK_DELIMITERS: &'static [char] = &[' ', '\t', ',', ';'];
+
     /// Append `line`, wrapping at spaces, tabs, commas, or semicolons.
     ///
     /// Discards separator spaces and tabs after automatic breaks, preserving
     /// indentation and context alignment. Unbreakable fragments may overflow a
     /// fresh line. Returns `Ok(())` on success, or an output error.
     fn process_line_wrapped(&mut self, line: &str) -> Result<()> {
-        let f = |x: char| matches!(x, ' ' | '\t' | ',' | ';');
-        let autowrap;
-        if let Some(min_len) = line.find(f) {
-            if min_len == 0 {
-                autowrap = self.ensure_line_space(1)?;
-            } else {
-                autowrap = self.ensure_line_space(line[..min_len].chars().count())?;
-            }
-        } else {
-            autowrap = self.ensure_line_space(line.chars().count())?;
-        }
+        let autowrap = self.reserve_fragment(line)?;
         let mut head = line;
         if autowrap {
             head = head.trim_start_matches([' ', '\t']);
         }
         let mut end = head.len();
+
         while head.chars().count() + self.current_line.chars().count() > self.config.line_width {
-            if let Some(mut pos) = head[..end].rfind(&f) {
-                if head[..pos].chars().count() + self.current_line.chars().count()
-                    <= self.config.line_width
-                {
-                    if self.add_line(&head[..pos], head[pos..].chars().next().unwrap()) {
-                        pos += 1;
-                    }
-                    self.flush_line()?;
-                    self.ensure_line_space(1)?;
-                    head = head[pos..].trim_start_matches([' ', '\t']);
-                    end = head.len()
-                } else {
-                    end = pos;
+            if let Some(mut pos) = head[..end].find(Self::BREAK_DELIMITERS) {
+                let delimiter = &head[pos..].chars().next().unwrap();
+                self.add_fragment_to_line(&head[..pos], Some(*delimiter))?;
+                pos += delimiter.len_utf8();
+                head = &head[pos..];
+                if self.reserve_fragment(head)? {
+                    head = head.trim_start_matches([' ', '\t'])
                 }
+                end = head.len()
             } else {
                 // we cannot find another delimiter
                 break;
             }
         }
-        self.add_line(head, ' ');
+        self.add_fragment_to_line(head, None)?;
         Ok(())
     }
 }
