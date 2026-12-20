@@ -1613,8 +1613,8 @@ impl<T: Write> Dumper<T> {
         self.current_line.push_str(line);
     }
 
-    /// Reserve space for the first fragment of `text`, ending at a space, tab,
-    /// comma, or semicolon. A leading separator reserves one character.
+    /// Reserve space for the first fragment of `text`, ending at a space or tab.
+    /// A leading separator reserves one character.
     ///
     /// Returns whether an automatic break was inserted, or an output error.
     fn reserve_fragment(&mut self, text: &str) -> Result<bool> {
@@ -1625,9 +1625,9 @@ impl<T: Write> Dumper<T> {
         self.ensure_line_space(width)
     }
 
-    const BREAK_DELIMITERS: &'static [char] = &[' ', '\t', ',', ';'];
+    const BREAK_DELIMITERS: &'static [char] = &[' ', '\t'];
 
-    /// Append `line`, wrapping at spaces, tabs, commas, or semicolons.
+    /// Append `line`, wrapping at spaces or tabs.
     ///
     /// Discards separator spaces and tabs after automatic breaks, preserving
     /// indentation and context alignment. Unbreakable fragments may overflow a
@@ -1636,7 +1636,7 @@ impl<T: Write> Dumper<T> {
         let autowrap = self.reserve_fragment(line)?;
         let mut head = line;
         if autowrap {
-            head = head.trim_start_matches([' ', '\t']);
+            head = head.trim_start_matches(Self::BREAK_DELIMITERS);
         }
         let mut end = head.len();
 
@@ -1647,7 +1647,7 @@ impl<T: Write> Dumper<T> {
                 pos += delimiter.len_utf8();
                 head = &head[pos..];
                 if self.reserve_fragment(head)? {
-                    head = head.trim_start_matches([' ', '\t'])
+                    head = head.trim_start_matches(Self::BREAK_DELIMITERS)
                 }
                 end = head.len()
             } else {

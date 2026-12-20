@@ -41,6 +41,11 @@ def test_fragment():
     assert render(value) == "hello\n"
 
 
+def test_short_line():
+    value = ["hel\n", "lo\n", "my\n", "dear"]
+    assert render(value) == "hel\nlo\nmy\ndear\n"
+
+
 def test_identical_regions_and_no_break_literals():
     assert render(AutoWrapRegion(AutoWrapRegion("aa bb cc")), False) == "aa bb\ncc\n"
     assert render(NoBreakRegion(NoBreakRegion("aa bb cc"))) == "aa bb cc\n"

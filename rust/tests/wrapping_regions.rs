@@ -35,6 +35,14 @@ fn configured_mode_is_restored_after_alternating_regions() -> Result<()> {
 }
 
 #[test]
+fn punctuation_is_not_a_wrap_boundary() -> Result<()> {
+    let mut out = dumper(true)?;
+    out.text("oversized,word;another tail")?;
+    assert_eq!(out.into_inner().unwrap(), b"oversized,word;another\ntail\n");
+    Ok(())
+}
+
+#[test]
 fn text_calls_do_not_split_words() -> Result<()> {
     for recorded in [false, true] {
         let mut out = dumper(true)?;
