@@ -243,10 +243,11 @@ fn dump_context(
             .as_ref()
             .ok_or_else(|| PyValueError::new_err("Context has been cleared"))?
             .clone_ref(py);
-        dumper
-            .try_borrow_mut()?
-            .inner
-            .open_context(operation.prefix.as_deref(), operation.name.as_deref())?;
+        dumper.try_borrow_mut()?.inner.open_context_with_margin(
+            operation.prefix.as_deref(),
+            operation.name.as_deref(),
+            operation.continuation_margin,
+        )?;
         (content, operation.indentation, operation.new_line)
     };
     let result = dispatch(dumper, content.bind(py), active);

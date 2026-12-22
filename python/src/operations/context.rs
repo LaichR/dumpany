@@ -26,6 +26,7 @@ pub struct PyContext {
     pub(crate) content: Option<Py<PyAny>>,
     pub(crate) indentation: Option<Indentation>,
     pub(crate) new_line: bool,
+    pub(crate) continuation_margin: Option<u8>,
 }
 
 #[gen_stub_pymethods]
@@ -46,12 +47,15 @@ impl PyContext {
     ///     stopping at zero. Defaults to None (no decrement).
     /// :param new_line: End the line on closing. Defaults to True. Supplying
     ///     increment or decrement always ends the line, including a zero count.
+    /// :param continuation_margin: Optional absolute continuation column, from 0
+    ///     to 255. Defaults to None (align after the prefix). Does not move the
+    ///     first line; closing restores the enclosing alignment.
     ///
     /// Counts must be integers from 0 to 255. Supplying both increment and
     /// decrement raises ValueError, even when either count is zero. Indentation
     /// changes made inside the context are not automatically undone on closing.
     #[new]
-    #[pyo3(signature = (content, *, prefix=None, name=None, increment=None, decrement=None, new_line=true))]
+    #[pyo3(signature = (content, *, prefix=None, name=None, increment=None, decrement=None, new_line=true, continuation_margin=None))]
     fn new(
         content: Py<PyAny>,
         prefix: Option<String>,
@@ -59,6 +63,7 @@ impl PyContext {
         increment: Option<u8>,
         decrement: Option<u8>,
         new_line: bool,
+        continuation_margin: Option<u8>,
     ) -> PyResult<Self> {
         Ok(Self {
             prefix,
@@ -66,6 +71,7 @@ impl PyContext {
             content: Some(content),
             indentation: super::indentation(increment, decrement)?,
             new_line,
+            continuation_margin,
         })
     }
 }
