@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
 - Optional absolute continuation margins for contexts, preserving the first line's position and restoring enclosing alignment on close.
