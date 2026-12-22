@@ -13,6 +13,21 @@ def test_context_prefix_and_wrapping(render):
     )
 
 
+def test_explicit_continuation_margin(render):
+    assert render(Context("first\nsecond", prefix="call(", continuation_margin=2)) == (
+        "call(first\n  second\n"
+    )
+    assert render(Context("first\nsecond", prefix="call(", continuation_margin=0)) == (
+        "call(first\nsecond\n"
+    )
+
+
+@pytest.mark.parametrize("margin", [-1, 256])
+def test_out_of_range_continuation_margin_is_rejected(margin):
+    with pytest.raises(OverflowError):
+        Context("body", continuation_margin=margin)
+
+
 def test_nested_contexts_and_joins(render):
     value = Context([
         Context("hello", prefix="* "),

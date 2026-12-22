@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Added
+
+- Optional `continuation_margin` on `Context` to set an absolute continuation column without moving the first line.
+
 ## [0.4.0] - 2026-12-20
 
 ### Fixed

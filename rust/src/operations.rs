@@ -14,7 +14,7 @@ pub(crate) struct CloseContext(pub bool);
 
 impl Dump for Context<'static> {
     fn dump<W: Write>(&self, dumper: &mut Dumper<W>) -> Result<()> {
-        dumper.open_context(self.prefix, self.name)
+        dumper.open_context_with_margin(self.prefix, self.name, self.continuation_margin)
     }
 }
 
@@ -301,10 +301,18 @@ impl<'a> FromBytes<'a> for Operation<'a> {
                 _ => return Err(invalid("invalid optional indentation tag")),
             })),
             INDENTATION => Self::Indentation(indent(&mut remaining)?),
-            OPEN_CONTEXT => Self::OpenContext(Context::new(
-                optional_text(&mut remaining)?,
-                optional_text(&mut remaining)?,
-            )),
+            OPEN_CONTEXT => {
+                let mut context = Context::new(
+                    optional_text(&mut remaining)?,
+                    optional_text(&mut remaining)?,
+                );
+                context.continuation_margin = match byte(&mut remaining)? {
+                    0 => None,
+                    1 => Some(byte(&mut remaining)?),
+                    _ => return Err(invalid("invalid optional continuation margin tag")),
+                };
+                Self::OpenContext(context)
+            }
             CLOSE_CONTEXT => Self::CloseContext(CloseContext(match byte(&mut remaining)? {
                 0 => false,
                 1 => true,

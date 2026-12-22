@@ -8,7 +8,7 @@ use bytes::{BufMut, BytesMut};
 /// An aligned context with an optional prefix and name.
 ///
 /// Use [`Self::with`] to produce the context's content. Continuation lines align
-/// with the content after the prefix.
+/// with the content after the prefix unless [`Self::continuation_margin`] is set.
 /// Set [`Self::new_line`] to `false` to continue on the same line after closing.
 #[derive(Debug)]
 pub struct Context<'data> {
@@ -18,6 +18,9 @@ pub struct Context<'data> {
     pub name: Option<&'data str>,
     /// Whether closing ends the current line. Defaults to `true`.
     pub new_line: bool,
+    /// Absolute zero-based column (0–255) for continuation lines. `None` aligns after
+    /// the prefix. Does not move the first line or change normal indentation.
+    pub continuation_margin: Option<u8>,
 }
 
 impl<'data> Context<'data> {
@@ -58,7 +61,7 @@ impl<'data> Context<'data> {
         dumper: &mut Dumper<W>,
         body: impl FnOnce(&mut Dumper<W>) -> Result<R>,
     ) -> Result<R> {
-        dumper.open_context(self.prefix, self.name)?;
+        dumper.open_context_with_margin(self.prefix, self.name, self.continuation_margin)?;
         let result = body(dumper);
         let closed = dumper.close_context(None, self.new_line);
         match result {
@@ -83,6 +86,7 @@ impl<'data> Context<'data> {
             prefix,
             name,
             new_line: true,
+            continuation_margin: None,
         }
     }
 }
@@ -108,6 +112,10 @@ impl ToBytes for Context<'_> {
         out.put_u8(crate::operations::OPEN_CONTEXT);
         put_optional_text(out, self.prefix);
         put_optional_text(out, self.name);
+        out.put_u8(u8::from(self.continuation_margin.is_some()));
+        if let Some(margin) = self.continuation_margin {
+            out.put_u8(margin);
+        }
         Ok(())
     }
 }

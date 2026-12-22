@@ -55,7 +55,7 @@ class Context:
     Normal indentation is left unchanged unless increment or decrement is supplied;
     the requested change takes effect after the context's final line.
     """
-    def __new__(cls, content: typing.Any, *, prefix: typing.Optional[builtins.str] = None, name: typing.Optional[builtins.str] = None, increment: typing.Optional[builtins.int] = None, decrement: typing.Optional[builtins.int] = None, new_line: builtins.bool = True) -> Context:
+    def __new__(cls, content: typing.Any, *, prefix: typing.Optional[builtins.str] = None, name: typing.Optional[builtins.str] = None, increment: typing.Optional[builtins.int] = None, decrement: typing.Optional[builtins.int] = None, new_line: builtins.bool = True, continuation_margin: typing.Optional[builtins.int] = None) -> Context:
         r"""
         Create a new context.
         
@@ -72,6 +72,9 @@ class Context:
             stopping at zero. Defaults to None (no decrement).
         :param new_line: End the line on closing. Defaults to True. Supplying
             increment or decrement always ends the line, including a zero count.
+        :param continuation_margin: Optional absolute continuation column, from 0
+            to 255. Defaults to None (align after the prefix). Does not move the
+            first line; closing restores the enclosing alignment.
         
         Counts must be integers from 0 to 255. Supplying both increment and
         decrement raises ValueError, even when either count is zero. Indentation
@@ -302,4 +305,3 @@ class BreakPolicy(enum.Enum):
     Break after a delimiter if the next item's first line does not fit.
     Items do not wrap automatically unless an AutoWrapRegion explicitly enables it.
     """
-

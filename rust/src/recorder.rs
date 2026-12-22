@@ -99,8 +99,22 @@ impl Recorder {
 
     /// Record a context with optional `prefix` text and section-target `name`.
     /// Returns Ok after encoding the opening operation.
+    #[cfg(test)]
     pub fn open_context(&mut self, prefix: Option<&str>, name: Option<&str>) -> Result<()> {
-        Context::new(prefix, name).to_bytes(&mut self.encoded_content)?;
+        self.open_context_with_margin(prefix, name, None)
+    }
+
+    /// Record a context with `prefix`, section-target `name`, and optional absolute
+    /// `continuation_margin`. Returns `Ok(())` after encoding the opening.
+    pub fn open_context_with_margin(
+        &mut self,
+        prefix: Option<&str>,
+        name: Option<&str>,
+        continuation_margin: Option<u8>,
+    ) -> Result<()> {
+        let mut context = Context::new(prefix, name);
+        context.continuation_margin = continuation_margin;
+        context.to_bytes(&mut self.encoded_content)?;
         self.context_depth += 1;
         Ok(())
     }

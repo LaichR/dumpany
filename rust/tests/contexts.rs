@@ -212,3 +212,41 @@ fn scoped_context_reports_close_errors_and_prefers_body_errors() {
         .unwrap_err();
     assert_eq!(error.to_string(), "body failed");
 }
+#[test]
+fn explicit_continuation_margin_restores_enclosing_alignment() -> std::io::Result<()> {
+    let mut out = dumpany::core::Dumper::new(Vec::new(), dumpany::core::DumperConfig::default())?;
+    out.open_context(Some("outer: "), None)?;
+    let mut inner = dumpany::context::Context::new(Some("call("), None);
+    inner.continuation_margin = Some(2);
+    inner.with(&mut out, |out| out.text("first\nsecond"))?;
+    out.text("after")?;
+    out.close_context(None, true)?;
+    assert_eq!(
+        out.into_inner().unwrap(),
+        b"outer: call(first\n  second\n       after\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn explicit_margin_applies_to_join_breaks() -> std::io::Result<()> {
+    use dumpany::core::{BreakPolicy, Dumper, DumperConfig, Text};
+    let mut out = Dumper::new(
+        Vec::new(),
+        DumperConfig {
+            line_width: 12,
+            ..DumperConfig::default()
+        },
+    )?;
+    let mut context = dumpany::context::Context::new(Some("function("), None);
+    context.continuation_margin = Some(2);
+    context.with(&mut out, |out| {
+        out.join_with_breaks(
+            [Text("aaa"), Text("bbb")],
+            Text(", "),
+            BreakPolicy::AsNeeded,
+        )
+    })?;
+    assert_eq!(out.into_inner().unwrap(), b"function(\n  aaa, bbb\n");
+    Ok(())
+}

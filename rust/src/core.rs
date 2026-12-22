@@ -1061,6 +1061,24 @@ impl<T: Write> Dumper<T> {
     /// Returns `Ok(())` on success, [`ErrorKind::AlreadyExists`] for a duplicate
     /// name, or an error if the dumper is finalized or has failed.
     pub fn open_context(&mut self, prefix: Option<&str>, name: Option<&str>) -> Result<()> {
+        self.open_context_with_margin(prefix, name, None)
+    }
+
+    /// Open a context with an optional absolute continuation column.
+    ///
+    /// * `prefix` — Text before the first line's content; must fit on that line.
+    /// * `name` — Section-target identifier, unique until the root context closes.
+    /// * `continuation_margin` — Zero-based column (0–255) after any break inside the
+    ///   context, or `None` to align after the prefix. The first line is unchanged.
+    ///
+    /// Closing restores the enclosing alignment. Returns `Ok(())` on success,
+    /// or the same errors as [`Self::open_context`].
+    pub fn open_context_with_margin(
+        &mut self,
+        prefix: Option<&str>,
+        name: Option<&str>,
+        continuation_margin: Option<u8>,
+    ) -> Result<()> {
         self.ensure_active()?;
         if name.is_some_and(|name| self.names.iter().any(|registered| registered == name)) {
             return Err(Error::new(
@@ -1070,7 +1088,7 @@ impl<T: Write> Dumper<T> {
         }
         self.recorder
             .get_or_insert_with(Recorder::default)
-            .open_context(prefix, name)?;
+            .open_context_with_margin(prefix, name, continuation_margin)?;
         if let Some(name) = name {
             self.names.push(name.to_owned());
         }
@@ -1213,6 +1231,9 @@ impl<T: Write> Dumper<T> {
             }
             self.set_left_margin();
             has_prefix = true;
+        }
+        if let Some(margin) = context.continuation_margin {
+            *self.left_margin.last_mut().expect("context margin exists") = usize::from(margin);
         }
         if let Some(prologue) = context.name.and_then(|name| prologues.get(name)) {
             self.dump_recorder(prologues, epilogues, prologue)?;
